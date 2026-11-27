@@ -22,3 +22,11 @@ Estimates are simulated, not calibrated human win probabilities. They assume uni
 Large real-game tables can be intractable with this reference generator. Do not expose this synchronous API publicly: it has no execution deadline, authentication, or job queue. Full-game speed/win-rate/calibration benchmarks, MILP adapter, independent solver cross-checks, and Next.js bar chart remain unfinished. Before claiming a strategic gain, run paired seeded deals with seat rotation, held-out outcome calibration (Brier score/reliability bins), runtime distributions, and confidence intervals against both greedy policies. Keep fitting and evaluation seeds separate.
 
 Future layers: bounded solver workers; history-conditioned beliefs; information-set MCTS; self-play networks. Camera recognition should emit the same structured position with confidence and require human correction before analysis.
+
+## Interactive simulation
+
+`POST /games` accepts `players` (2–8) and `seed`. `POST /games/{id}/step` accepts the current `revision` to prevent duplicate turns. Games are in-memory, capped at 64, and expire on restart or eviction. The simulation viewer is `/`; the earlier four-player analysis screen remains at `/analyze`.
+
+2–4 players use 106 tiles; 5–8 use 212. Everyone receives 14. The declared variant permits at most two jokers in a meld. Turns and blocked-game termination adapt to player count. A SciPy/HiGHS MILP maximizes tile count with a two-second solve budget. Every table tile must stay on the table; opening plays meet 30 rack-only points. A feasible time-limited result is explicitly labeled, and missing incumbents draw. This optimizes immediate tile count, not probability of winning. All racks are shown to the spectator, but the policy only receives its own rack and table as solver inputs.
+
+The simulation API is intended for local use, has no persistence/authentication, and serializes turns with a lock. Strategic whole-game play and calibrated probabilities remain future work.

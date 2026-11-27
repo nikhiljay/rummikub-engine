@@ -1,50 +1,43 @@
 'use client';
-import {useState} from 'react';
-type Candidate = {move: number[][] | null; probabilities: number[] | null; completed: number; censored: number};
-type Result = {label: string; samples: number; candidates: Candidate[]};
-const colors = ['Red','Blue','Black','Orange'];
-function tiles(value: string): number[] {
-  if (!value.trim()) return [];
-  return value.trim().split(/[\s,]+/).map(token => {
-    if (token.toUpperCase()==='J') return 52;
-    const m=/^([RBKO])(1[0-3]|[1-9])$/i.exec(token);
-    if (!m) throw new Error(`Unknown tile “${token}”. Use R1–R13, B, K, O, or J.`);
-    return 'RBKO'.indexOf(m[1].toUpperCase())*13+Number(m[2])-1;
-  });
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {Button} from '@/components/ui/button';
+import {Badge} from '@/components/ui/badge';
+import {Card,CardHeader,CardTitle,CardDescription,CardContent,CardAction} from '@/components/ui/card';
+import {Alert,AlertTitle,AlertDescription} from '@/components/ui/alert';
+import {Field,FieldGroup,FieldLabel} from '@/components/ui/field';
+import {NativeSelect,NativeSelectOption} from '@/components/ui/native-select';
+
+type Game={id:string;racks:number[][];table:number[][];opened:boolean[];turn:number;revision:number;pile_count:number;winners:number[];action:string;sets:number};
+const names=['Red','Blue','Black','Orange'];
+function Tile({id}:{id:number}) {
+ const color=id===52?'Joker':names[Math.floor(id/13)];
+ return <span className="game-tile" data-color={color} aria-label={id===52?'Joker':`${color} ${id%13+1}`}><span>{id===52?'★':id%13+1}</span><small>{id===52?'J':color[0]}</small></span>
 }
-function Tile({id}: {id:number}) {return <span className={`tile c${Math.floor(id/13)}`} title={id===52?'Joker':`${colors[Math.floor(id/13)]} ${id%13+1}`}>{id===52?'★':id%13+1}</span>}
-export default function Home() {
-  const [rack,setRack]=useState('R10 R11 R12'); const [table,setTable]=useState('');
-  const [counts,setCounts]=useState([3,1,1,1]); const [opened,setOpened]=useState([false,false,false,false]);
-  const [turn,setTurn]=useState(0); const [samples,setSamples]=useState(4);
-  const [result,setResult]=useState<Result|null>(null); const [error,setError]=useState(''); const [busy,setBusy]=useState(false);
-  function reset(){setResult(null);setError('')}
-  async function analyze(e: React.FormEvent) {
-    e.preventDefault();reset();setBusy(true);
-    try {
-      const rackTiles=tiles(rack), melds=table.split('\n').filter(x=>x.trim()).map(tiles);
-      const total=counts.reduce((a,b)=>a+b,0)+melds.flat().length;
-      if(counts[turn]!==rackTiles.length) throw new Error('Your rack count must match the tiles entered for the current player.');
-      if(total>106) throw new Error('The position contains more than 106 tiles.');
-      const response=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rack:rackTiles,table:melds,counts,opened,turn,pile_count:106-total,samples,seed:0})});
-      const data=await response.json(); if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:'Check the position and tile counts.');
-      setResult(data);
-    }catch(e){setError(e instanceof Error?e.message:'Unable to analyze this position.')}finally{setBusy(false)}
-  }
-  const best=result?.candidates[0];
-  return <main><header><span className="brand">R / K</span><span>Rummikub laboratory</span><span className="tag">Reference engine</span></header>
-    <h1>Play the long game.</h1><p className="intro">Build a position. Compare the chance of finishing first.</p>
-    <div className="workspace"><form onSubmit={analyze}><fieldset disabled={busy} onChange={reset}><legend>Game position</legend>
-      <label>Your rack<input value={rack} onChange={e=>setRack(e.target.value)} required /></label>
-      <p className="hint">R = red · B = blue · K = black · O = orange · J = joker. Example: R10 R11 R12.</p>
-      <label>Table melds<textarea rows={4} value={table} onChange={e=>setTable(e.target.value)} placeholder="One meld per line, e.g. B3 B4 B5" /></label>
-      <div className="players"><span>Player</span><span>Tiles</span><span>Opened</span>{counts.map((count,i)=><div className="player" key={i}><span>Player {i+1}</span><input aria-label={`Player ${i+1} tile count`} type="number" min="1" max="106" required value={count} onChange={e=>setCounts(counts.map((n,j)=>j===i?Number(e.target.value):n))}/><input aria-label={`Player ${i+1} has opened`} type="checkbox" checked={opened[i]} onChange={e=>setOpened(opened.map((v,j)=>j===i?e.target.checked:v))}/></div>)}</div>
-      <div className="settings"><label>You / current player<select value={turn} onChange={e=>setTurn(Number(e.target.value))}>{counts.map((_,i)=><option key={i} value={i}>Player {i+1}</option>)}</select></label><label>Sampled worlds<input type="number" min="1" max="100" value={samples} required onChange={e=>setSamples(Number(e.target.value))}/></label></div>
-      <button type="submit">{busy?'Simulating…':'Analyze position →'}</button></fieldset>
-      <p className="hint">Remaining tiles are assigned to the draw pile. The prefilled position is a synthetic example. Large tables may exceed the time limit.</p></form>
-    <section className="results" aria-live="polite" aria-busy={busy}><h2>Chance of winning</h2><span className="tag">Simulation estimate</span>
-      {error&&<p role="alert" className="error">{error}</p>}
-      {!result&&<p className="empty">{busy?'Evaluating moves in the same sampled worlds…':'Analyze a position to see all four players’ estimates. No probabilities have been calculated yet.'}</p>}
-      {best&&<><p>After the highest-ranked move for player {turn+1}.</p>{counts.map((_,i)=><div className="barrow" key={i}><div><span>Player {i+1}{i===turn?' · you':''}</span><strong>{best.probabilities?`${(best.probabilities[i]*100).toFixed(1)}%`:'Unavailable'}</strong></div><div className="track"><div style={{width:`${(best.probabilities?.[i]??0)*100}%`}}/></div></div>)}<p className="hint">{best.completed} completed · {best.censored} censored rollouts. Estimates exclude censored rollouts.</p><h2>Recommended table</h2>{best.move===null?<p>Draw a tile, or pass if the pile is empty.</p>:best.move.map((meld,i)=><div className="meld" key={i}>{meld.map((t,j)=><Tile key={j} id={t}/>)}</div>)}<p className="hint">{result?.candidates.length} candidate moves evaluated.</p></>}
-      <footer>Uniform hidden tiles · greedy opponents · permissive joker rearrangement. These estimates are not calibrated human win probabilities.</footer></section></div></main>
+export default function Home(){
+ const [players,setPlayers]=useState(4),[game,setGame]=useState<Game|null>(null),[running,setRunning]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const lock=useRef(false);
+ const request=useCallback(async(path:string,body:object)=>{
+   if(lock.current)return;
+   lock.current=true;setBusy(true);setError('');
+   try{const r=await fetch('/api/games'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:'Unable to update the game.');setGame(data);if(data.winners.length)setRunning(false)}
+   catch(e){setError(e instanceof Error?e.message:'Request failed');setRunning(false)}finally{lock.current=false;setBusy(false)}
+ },[]);
+ const step=useCallback(()=>{if(game&&!game.winners.length)void request(`/${game.id}/step`,{revision:game.revision})},[game,request]);
+ useEffect(()=>{if(!running||busy||!game||game.winners.length)return;const timer=setTimeout(step,500);return()=>clearTimeout(timer)},[running,busy,game,step]);
+ function newGame(){setRunning(false);void request('',{players,seed:Math.floor(Math.random()*2147483647)})}
+ return <main className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-8">
+ <header className="flex flex-col gap-1"><h1 className="text-xl font-semibold">Rummikub</h1><p className="text-sm text-muted-foreground">Watch a game, one move at a time.</p></header>
+ <div className="flex flex-wrap items-end gap-3">
+ <FieldGroup className="w-36 shrink-0"><Field><FieldLabel htmlFor="players">Players</FieldLabel><NativeSelect className="w-36" id="players" value={players} disabled={busy||running} onChange={e=>setPlayers(Number(e.target.value))}>{[2,3,4,5,6,7,8].map(n=><NativeSelectOption key={n} value={n}>{n} players</NativeSelectOption>)}</NativeSelect></Field></FieldGroup>
+ <Button variant="outline" disabled={busy} onClick={newGame}>New game</Button>
+ <Button disabled={!game||!!game.winners.length} onClick={()=>setRunning(v=>!v)}>{running?'Pause':'Play'}</Button>
+ <Button variant="outline" disabled={!game||busy||running||!!game.winners.length} onClick={step}>{busy?'Thinking…':'Step'}</Button>
+ </div>
+ <p className="text-xs text-muted-foreground">{game?.sets??(players>4?2:1)} tile set{(game?.sets??(players>4?2:1))===2?'s':''} · 14 tiles per player · all racks visible to you. Bots use their own rack and the table.</p>
+ {error&&<Alert variant="destructive"><AlertTitle>Simulation stopped</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+ {game?.winners.length>0&&<Alert><AlertTitle>{game.winners.length===1?`Player ${game.winners[0]+1} wins`:`Tie: players ${game.winners.map(i=>i+1).join(', ')}`}</AlertTitle><AlertDescription>Start a new game to deal again.</AlertDescription></Alert>}
+ <Card><CardHeader><CardTitle>Table</CardTitle><CardDescription>{game?`${game.pile_count} tiles to draw · ${game.revision} turns played`:'Choose the number of players, then start a new game.'}</CardDescription>{game&&!game.winners.length&&<CardAction><Badge variant="secondary">Player {game.turn+1}’s turn</Badge></CardAction>}</CardHeader><CardContent className="flex min-h-32 flex-wrap content-start gap-4">{game?.table.length?game.table.map((meld,i)=><div className="flex flex-wrap gap-1" key={i}>{meld.map((id,j)=><Tile key={j} id={id}/>)}</div>):<p className="text-sm text-muted-foreground">Melds will appear here.</p>}</CardContent></Card>
+ {game&&<><p role="status" className="text-sm text-muted-foreground">{game.action}</p><div className="grid gap-4 sm:grid-cols-2">{game.racks.map((rack,i)=><Card key={i}><CardHeader><CardTitle>Player {i+1}</CardTitle><CardDescription>{rack.length} tiles · {game.opened[i]?'Opened':'Needs 30 to open'}</CardDescription><CardAction>{game.winners.includes(i)?<Badge>Winner</Badge>:game.turn===i&&!game.winners.length?<Badge variant="secondary">Playing</Badge>:null}</CardAction></CardHeader><CardContent className="flex flex-wrap gap-1">{rack.map((id,j)=><Tile key={j} id={id}/>)}</CardContent></Card>)}</div></>}
+ <footer className="text-xs leading-relaxed text-muted-foreground">Policy: maximize tiles played this turn, with a two-second search limit. This is a greedy baseline, not optimal whole-game play. Permissive joker rules; at most two jokers per meld. Five to eight players use two sets.</footer>
+ </main>
 }

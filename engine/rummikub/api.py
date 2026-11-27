@@ -20,3 +20,6 @@ def analyze(p: Position):
         worlds=sample_worlds(tuple(tuple(sorted(m)) for m in p.table),p.rack,p.counts,p.opened,p.turn,p.pile_count,p.samples,p.seed)
         return evaluate(worlds)
     except ValueError as e: raise HTTPException(422,str(e)) from e
+
+from .simulation import router
+app.include_router(router)
