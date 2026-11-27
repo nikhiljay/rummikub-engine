@@ -25,8 +25,14 @@ Future layers: bounded solver workers; history-conditioned beliefs; information-
 
 ## Interactive simulation
 
-`POST /games` accepts `players` (2–8) and `seed`. `POST /games/{id}/step` accepts the current `revision` to prevent duplicate turns. Games are in-memory, capped at 64, and expire on restart or eviction. The simulation viewer is `/`; the earlier four-player analysis screen remains at `/analyze`.
+`POST /games` accepts `players` (2–8) and `seed`. `POST /games/{id}/step` accepts the current `revision` to prevent duplicate turns. Clients carry signed snapshots that expire after 24 hours. A capped local cache supports older local clients; production does not depend on it. The simulation viewer is `/`; the earlier four-player analysis screen remains at `/analyze`.
 
 2–4 players use 106 tiles; 5–8 use 212. Everyone receives 14. The declared variant permits at most two jokers in a meld. Turns and blocked-game termination adapt to player count. A SciPy/HiGHS MILP maximizes tile count with a two-second solve budget. Every table tile must stay on the table; opening plays meet 30 rack-only points. A feasible time-limited result is explicitly labeled, and missing incumbents draw. This optimizes immediate tile count, not probability of winning. All racks are shown to the spectator, but the policy only receives its own rack and table as solver inputs.
 
-The simulation API is intended for local use, has no persistence/authentication, and serializes turns with a lock. Strategic whole-game play and calibrated probabilities remain future work.
+The simulation has no user accounts or saved-game database. Signed snapshots allow safe stateless replay; reusing a snapshot forks the simulation. Strategic whole-game play and calibrated probabilities remain future work.
+
+## Vercel
+
+The root `vercel.json` deploys `web/` and `engine/` together. Only Next.js is publicly routed; its `ENGINE_URL` binding calls Python privately. `GAME_STATE_SECRET` must be configured separately in Production and Preview; never commit its value. The browser sends each signed snapshot back with the next turn, so cold starts and instance changes do not lose a game. Snapshots contain the draw pile and are not encrypted: this is a spectator simulator, not a competitive hidden-information service.
+
+The personal Vercel project is `rummikub-engine`, connected to `nikhiljay/rummikub-engine`; pushes to `main` publish production. Keep the project Root Directory unset so both services build. Use `vercel deploy --prod` from the repository root for manual deployment.

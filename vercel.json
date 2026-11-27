@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "engine": {"root": "engine/", "framework": "fastapi", "entrypoint": "rummikub.api:app"},
+    "web": {"root": "web/", "framework": "nextjs", "bindings": [{"type": "service", "service": "engine", "format": "url", "env": "ENGINE_URL"}]}
+  },
+  "rewrites": [{"source": "/(.*)", "destination": {"service": "web"}}]
+}

@@ -7,7 +7,7 @@ import {Alert,AlertTitle,AlertDescription} from '@/components/ui/alert';
 import {Field,FieldGroup,FieldLabel} from '@/components/ui/field';
 import {NativeSelect,NativeSelectOption} from '@/components/ui/native-select';
 
-type Game={id:string;racks:number[][];table:number[][];opened:boolean[];turn:number;revision:number;pile_count:number;winners:number[];action:string;sets:number};
+type Game={id:string;token:string;racks:number[][];table:number[][];opened:boolean[];turn:number;revision:number;pile_count:number;winners:number[];action:string;sets:number};
 const names=['Red','Blue','Black','Orange'];
 function Tile({id}:{id:number}) {
  const color=id===52?'Joker':names[Math.floor(id/13)];
@@ -22,7 +22,7 @@ export default function Home(){
    try{const r=await fetch('/api/games'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:'Unable to update the game.');setGame(data);if(data.winners.length)setRunning(false)}
    catch(e){setError(e instanceof Error?e.message:'Request failed');setRunning(false)}finally{lock.current=false;setBusy(false)}
  },[]);
- const step=useCallback(()=>{if(game&&!game.winners.length)void request(`/${game.id}/step`,{revision:game.revision})},[game,request]);
+ const step=useCallback(()=>{if(game&&!game.winners.length)void request(`/${game.id}/step`,{revision:game.revision,token:game.token})},[game,request]);
  useEffect(()=>{if(!running||busy||!game||game.winners.length)return;const timer=setTimeout(step,500);return()=>clearTimeout(timer)},[running,busy,game,step]);
  function newGame(){setRunning(false);void request('',{players,seed:Math.floor(Math.random()*2147483647)})}
  return <main className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-8">

@@ -51,3 +51,16 @@ def test_simulation_conserves_tiles(players):
         move,_=choose(s); s=step(s,move,False)
         assert Counter(t for r in s.racks for t in r)+Counter(s.pile)+Counter(t for m in s.table for t in m)==total
         assert all(m in patterns() for m in s.table)
+
+def test_stateless_snapshot_survives_instance_change(monkeypatch):
+    from rummikub import simulation
+    monkeypatch.setenv('GAME_STATE_SECRET','test-secret-not-for-production')
+    c=TestClient(app)
+    g=c.post('/games',json={'players':2,'seed':7}).json()
+    simulation._sessions.clear()
+    r=c.post(f"/games/{g['id']}/step",json={'revision':0,'token':g['token']})
+    assert r.status_code==200 and r.json()['revision']==1
+    bad=c.post(f"/games/{g['id']}/step",json={'revision':0,'token':g['token']+'x'})
+    assert bad.status_code==422
+    monkeypatch.setenv('GAME_STATE_SECRET','a-different-key')
+    assert c.post(f"/games/{g['id']}/step",json={'revision':0,'token':g['token']}).status_code==422
