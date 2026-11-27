@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+test.setTimeout(60000);
 test('deal, step, play, pause and mobile layout',async({page},testInfo)=>{
  await page.goto('http://localhost:3100');
  await expect(page.getByRole('button',{name:'Step',exact:true})).toBeDisabled();
@@ -10,9 +11,9 @@ test('deal, step, play, pause and mobile layout',async({page},testInfo)=>{
   await expect(page.getByText(/1 turns played/)).toBeVisible();
  }
  await page.getByRole('button',{name:'Play',exact:true}).click();
- await expect(page.getByText(/2 turns played/)).toBeVisible();
+ await expect(page.getByText(/2 turns played/)).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'Pause',exact:true}).click();
- await expect(page.getByRole('button',{name:'Step',exact:true})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Step',exact:true})).toBeEnabled({timeout:20000});
  const text=await page.getByText(/turns played/).innerText();
  await page.waitForTimeout(900);
  await expect(page.getByText(/turns played/)).toHaveText(text);
@@ -54,4 +55,17 @@ test('reorganization keeps existing tile identities while moving rack tiles',asy
  const after=await page.locator('[data-tile-key]').evaluateAll(els=>els.map(e=>e.getAttribute('data-tile-key')).sort());
  expect(after).toEqual(before);
  await expect(page.getByLabel('New or rearranged meld')).toHaveCount(3);
+});
+
+test('two melds travel sequentially, not simultaneously',async({page})=>{
+ const g={id:'two-melds',token:'demo',racks:[[0,1,2,13,14,15],[12]],table:[],opened:[true,true],turn:0,revision:0,pile_count:0,winners:[],action:'Game ready',sets:1};
+ await page.route('**/api/games',r=>r.fulfill({json:g}));
+ await page.route('**/api/games/two-melds/step',r=>r.fulfill({json:{...g,racks:[[],[12]],table:[[0,1,2],[13,14,15]],revision:1,turn:1,winners:[0]}}));
+ await page.goto('http://localhost:3100');await page.getByRole('button',{name:'New game'}).click();
+ await page.getByRole('button',{name:'Step',exact:true}).click();
+ await expect(page.locator('.flying-tile[data-flight=active][data-color=Red]')).toHaveCount(3);
+ await expect(page.locator('.flying-tile[data-flight=active][data-color=Blue]')).toHaveCount(0);
+ await expect(page.locator('.flying-tile[data-flight=active][data-color=Blue]')).toHaveCount(3);
+ await expect(page.locator('.flying-tile[data-color=Red]')).toHaveCount(0);
+ await expect(page.locator('.flying-tile')).toHaveCount(0);
 });

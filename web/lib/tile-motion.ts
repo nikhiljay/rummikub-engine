@@ -21,7 +21,8 @@ export async function animateTiles(before:ReturnType<typeof captureTiles>,pile?:
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  const cleanups:(()=>void)[]=[];
  const animations:Animation[]=[];
- let incoming=0;
+ const groups=new Map<Element, {el:HTMLElement;clone:HTMLElement;dx:number;dy:number}[]>();
+ let cancelled=false;
  for(const el of document.querySelectorAll<HTMLElement>('[data-tile-key]')){
   const from=before.get(el.dataset.tileKey!)??pile;
   if(!from)continue;
@@ -30,14 +31,34 @@ export async function animateTiles(before:ReturnType<typeof captureTiles>,pile?:
   if(Math.abs(dx)+Math.abs(dy)<2)continue;
   const clone=el.cloneNode(true) as HTMLElement;
   clone.removeAttribute('data-tile-key');clone.removeAttribute('data-motion');clone.setAttribute('aria-hidden','true');clone.classList.add('flying-tile');
-  Object.assign(clone.style,{position:'fixed',left:`${to.left}px`,top:`${to.top}px`,width:`${to.width}px`,height:`${to.height}px`,margin:'0',pointerEvents:'none',zIndex:'50'});
+  Object.assign(clone.style,{position:'fixed',left:`${to.left}px`,top:`${to.top}px`,width:`${to.width}px`,height:`${to.height}px`,margin:'0',pointerEvents:'none',zIndex:'50',transform:`translate(${dx}px,${dy}px)`});
   document.body.append(clone);el.style.visibility='hidden';
-  const travel=Math.abs(dy)>100;
-  const duration=travel?1100:750,delay=travel?Math.min(incoming++*80,400):0;
-  const animation=clone.animate([{transform:`translate(${dx}px,${dy}px) scale(1)`,boxShadow:'0 4px 8px #0002'},{offset:.45,transform:`translate(${dx*.55}px,${dy*.55-24}px) scale(1.12)`,boxShadow:'0 12px 20px #0003'},{transform:'translate(0,0) scale(1)',boxShadow:'0 1px 2px #0001'}],{duration,delay,fill:'both',easing:'cubic-bezier(.22,.65,.25,1)'});
-  animations.push(animation);cleanups.push(()=>{animation.cancel();clone.remove();el.style.visibility=''});
+  const group=el.closest('.meld-motion')??el.closest('.player-motion')??el;
+  if(!groups.has(group))groups.set(group,[]);
+  groups.get(group)!.push({el,clone,dx,dy});
+  cleanups.push(()=>{clone.remove();el.style.visibility=''});
  }
- const cancel=()=>animations.forEach(a=>a.cancel());
+ const cancel=()=>{cancelled=true;animations.forEach(a=>a.cancel())};
  window.addEventListener('resize',cancel,{once:true});window.addEventListener('scroll',cancel,{once:true});
- try{await Promise.all(animations.map(a=>a.finished.catch(()=>{})))}finally{window.removeEventListener('resize',cancel);window.removeEventListener('scroll',cancel);cleanups.forEach(fn=>fn())}
+ try{
+  // Table melds occur first in DOM order. Finish one destination group before
+  // starting another; rack compaction follows the completed plays.
+  for(const batch of groups.values()){
+   if(cancelled)break;
+   const active=batch.map(({clone,dx,dy},index)=>{
+    const travel=Math.abs(dy)>100;
+    clone.dataset.flight='active';
+    const animation=clone.animate([
+     {transform:`translate(${dx}px,${dy}px) scale(1)`,boxShadow:'0 4px 8px #0002'},
+     {offset:.45,transform:`translate(${dx*.55}px,${dy*.55-24}px) scale(1.12)`,boxShadow:'0 12px 20px #0003'},
+     {transform:'translate(0,0) scale(1)',boxShadow:'0 1px 2px #0001'}
+    ],{duration:travel?950:650,delay:Math.min(index*60,180),fill:'both',easing:'cubic-bezier(.22,.65,.25,1)'});
+    animations.push(animation);return animation;
+   });
+   await Promise.all(active.map(a=>a.finished.catch(()=>{})));
+   batch.forEach(({el,clone})=>{clone.remove();el.style.visibility=''});
+   active.forEach(a=>a.cancel());
+   if(!cancelled&&groups.size>1)await new Promise(resolve=>setTimeout(resolve,160));
+  }
+ }finally{window.removeEventListener('resize',cancel);window.removeEventListener('scroll',cancel);animations.forEach(a=>a.cancel());cleanups.forEach(fn=>fn())}
 }
