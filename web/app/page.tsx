@@ -55,7 +55,7 @@ export default function Home(){
  const oldMelds=previous?previous.table.map(m=>m.join(',')):[];
  const meldOccurrences=new Map<string,number>();
  return <main className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-8">
- <header className="flex flex-wrap items-center justify-between gap-4"><h1 className="shrink-0"><Image src="/rummikub-logo.png" alt="Rummikub" width={1000} height={229} priority className="h-auto w-52 max-w-full" /></h1>
+ <header className="flex flex-wrap items-center justify-between gap-4"><h1 className="shrink-0"><Image src="/rummikub-logo.png" alt="Rummikub" width={1000} height={229} unoptimized priority className="h-auto w-52 max-w-full" /></h1>
  <div className="flex flex-wrap items-center gap-3 sm:ml-auto sm:justify-end">
  <FieldGroup className="w-36 shrink-0"><Field><FieldLabel htmlFor="players" className="sr-only">Players</FieldLabel><NativeSelect className="w-36" id="players" value={players} disabled={busy||running} onChange={e=>setPlayers(Number(e.target.value))}>{[2,3,4,5,6,7,8].map(n=><NativeSelectOption key={n} value={n}>{n} players</NativeSelectOption>)}</NativeSelect></Field></FieldGroup>
  <Button variant="outline" disabled={busy} onClick={newGame}>New game</Button>
