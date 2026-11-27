@@ -55,13 +55,14 @@ export default function Home(){
  const oldMelds=previous?previous.table.map(m=>m.join(',')):[];
  const meldOccurrences=new Map<string,number>();
  return <main className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-8">
- <header className="flex flex-col gap-1"><h1><Image src="/rummikub-logo.png" alt="Rummikub" width={1000} height={229} priority className="h-auto w-52 max-w-full" /></h1></header>
- <div className="flex flex-wrap items-end gap-3">
+ <header className="flex flex-wrap items-center justify-between gap-4"><h1 className="shrink-0"><Image src="/rummikub-logo.png" alt="Rummikub" width={1000} height={229} priority className="h-auto w-52 max-w-full" /></h1>
+ <div className="flex flex-wrap items-center gap-3 sm:ml-auto sm:justify-end">
  <FieldGroup className="w-36 shrink-0"><Field><FieldLabel htmlFor="players" className="sr-only">Players</FieldLabel><NativeSelect className="w-36" id="players" value={players} disabled={busy||running} onChange={e=>setPlayers(Number(e.target.value))}>{[2,3,4,5,6,7,8].map(n=><NativeSelectOption key={n} value={n}>{n} players</NativeSelectOption>)}</NativeSelect></Field></FieldGroup>
  <Button variant="outline" disabled={busy} onClick={newGame}>New game</Button>
  <Button disabled={!game||!!game.winners.length} onClick={()=>setRunning(v=>!v)}>{running?'Pause':'Play'}</Button>
  <Button variant="outline" disabled={!game||busy||running||!!game.winners.length} onClick={step}>{animating?'Moving…':busy?'Thinking…':'Step'}</Button>
  </div>
+ </header>
 
  {error&&<Alert variant="destructive"><AlertTitle>Simulation stopped</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
  {finished&&<Alert><AlertTitle>{game.winners.length===1?`Player ${game.winners[0]+1} wins`:`Tie: players ${game.winners.map(i=>i+1).join(', ')}`}</AlertTitle><AlertDescription>Start a new game to deal again.</AlertDescription></Alert>}
