@@ -5,6 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+    --color-winner: #15803d;
+    --color-winner-foreground: #ffffff;
     --color-playing: #b45309;
     --color-playing-foreground: #ffffff;
     --font-heading: var(--font-sans);
