@@ -13,9 +13,9 @@ test('deal, step, play, pause and mobile layout',async({page},testInfo)=>{
  await expect(page.getByText(/2 turns played/)).toBeVisible();
  await page.getByRole('button',{name:'Pause',exact:true}).click();
  await expect(page.getByRole('button',{name:'Step',exact:true})).toBeEnabled();
- const text=await page.locator('[role=status]').innerText();
+ const text=await page.getByText(/turns played/).innerText();
  await page.waitForTimeout(900);
- await expect(page.locator('[role=status]')).toHaveText(text);
+ await expect(page.getByText(/turns played/)).toHaveText(text);
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  const select=await page.getByLabel('Players',{exact:true}).boundingBox();
@@ -30,10 +30,28 @@ test('move animation preserves duplicate tiles and honors reduced motion',async(
  await page.goto('http://localhost:3100');
  await page.getByRole('button',{name:'New game'}).click();
  await page.getByRole('button',{name:'Step',exact:true}).click();
- await expect(page.locator('[data-motion=out]')).toHaveCount(3);
- await expect(page.getByText('Player 1: played 3 tiles',{exact:true})).toBeVisible();
+ await expect.poll(()=>page.locator('.flying-tile').count()).toBeGreaterThan(0);
+ const flights=await page.locator('.flying-tile').evaluateAll(els=>els.flatMap(el=>el.getAnimations().flatMap(a=>(a.effect as KeyframeEffect).getKeyframes().map(k=>String(k.transform)))));
+ expect(flights.some(t=>/translate\(/.test(t))).toBe(true);
+ await expect(page.locator('.flying-tile')).toHaveCount(0);
+ await expect(page.getByText(/1 turns played/)).toBeVisible();
  await expect(page.getByLabel('New or rearranged meld')).toHaveCount(1);
  await expect(page.locator('.player-motion').first().locator('.game-tile')).toHaveCount(1);
  await page.emulateMedia({reducedMotion:'reduce'});
  expect(await page.getByLabel('New or rearranged meld').evaluate(el=>getComputedStyle(el).animationName)).toBe('none');
+});
+
+test('reorganization keeps existing tile identities while moving rack tiles',async({page})=>{
+ const g={id:'reorg',token:'demo',racks:[[17,30],[12]],table:[[0,1,2,3,4,5,6,7,8]],opened:[true,true],turn:0,revision:0,pile_count:0,winners:[],action:'Game ready',sets:1};
+ await page.route('**/api/games',r=>r.fulfill({json:g}));
+ await page.route('**/api/games/reorg/step',r=>r.fulfill({json:{...g,racks:[[],[12]],table:[[0,1,2,3],[4,17,30],[5,6,7,8]],revision:1,turn:1,winners:[0]}}));
+ await page.goto('http://localhost:3100');await page.getByRole('button',{name:'New game'}).click();
+ await expect(page.locator('[data-tile-key]')).toHaveCount(12);
+ const before=await page.locator('[data-tile-key]').evaluateAll(els=>els.map(e=>e.getAttribute('data-tile-key')).sort());
+ await page.getByRole('button',{name:'Step',exact:true}).click();
+ await expect.poll(()=>page.locator('.flying-tile').count()).toBeGreaterThan(0);
+ await expect(page.locator('.flying-tile')).toHaveCount(0);
+ const after=await page.locator('[data-tile-key]').evaluateAll(els=>els.map(e=>e.getAttribute('data-tile-key')).sort());
+ expect(after).toEqual(before);
+ await expect(page.getByLabel('New or rearranged meld')).toHaveCount(3);
 });

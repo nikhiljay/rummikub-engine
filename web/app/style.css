@@ -144,7 +144,7 @@
 .player-motion[data-active=true] {outline-color:var(--color-playing)}
 .game-tile[data-motion=out] {animation:tile-leave 650ms ease-in forwards;outline:2px solid var(--color-playing)}
 .game-tile[data-motion=in] {animation:tile-arrive 650ms ease-out;outline:2px solid var(--color-playing)}
-.meld-motion[data-changed=true] {animation:meld-arrive 900ms ease-out;border-radius:6px;outline:2px solid color-mix(in srgb,var(--color-playing) 45%,transparent);outline-offset:3px}
+.meld-motion[data-changed=true] {border-radius:6px;outline:2px solid color-mix(in srgb,var(--color-playing) 45%,transparent);outline-offset:3px}
 .move-summary {animation:summary-arrive 350ms ease-out}
 @keyframes tile-leave {0%,40%{transform:translateY(0);opacity:1}100%{transform:translateY(-14px);opacity:0}}
 @keyframes tile-arrive {from{transform:translateY(-12px);opacity:0}to{transform:translateY(0);opacity:1}}

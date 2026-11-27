@@ -64,3 +64,14 @@ def test_stateless_snapshot_survives_instance_change(monkeypatch):
     assert bad.status_code==422
     monkeypatch.setenv('GAME_STATE_SECRET','a-different-key')
     assert c.post(f"/games/{g['id']}/step",json={'revision':0,'token':g['token']}).status_code==422
+
+def test_solver_splits_existing_run_to_play_new_group():
+    # Extract red 5 from a nine-tile run: two runs plus a new 5 group.
+    table=(tuple(range(9)),)
+    s=State(((17,30),(12,)),(),table,(True,True))
+    move,status=choose(s)
+    assert status=='optimal'
+    assert sum(map(len,move))==11
+    assert (4,17,30) in move
+    assert all(m in patterns() for m in move)
+    assert Counter(t for m in move for t in m)==Counter(range(9))+Counter((17,30))
