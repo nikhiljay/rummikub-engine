@@ -22,3 +22,18 @@ test('deal, step, play, pause and mobile layout',async({page},testInfo)=>{
  expect(select?.width).toBeGreaterThan(100);
  await page.screenshot({path:testInfo.outputPath('mobile.png'),fullPage:true});
 });
+
+test('move animation preserves duplicate tiles and honors reduced motion',async({page})=>{
+ const initial={id:'demo',token:'demo',racks:[[0,0,1,2],[4,5,6]],table:[],opened:[true,false],turn:0,revision:0,pile_count:99,winners:[],action:'Game ready',sets:1};
+ await page.route('**/api/games',route=>route.fulfill({json:initial}));
+ await page.route('**/api/games/demo/step',route=>route.fulfill({json:{...initial,racks:[[0],[4,5,6]],table:[[0,1,2]],turn:1,revision:1,action:'Player 1: played 3 tiles'}}));
+ await page.goto('http://localhost:3100');
+ await page.getByRole('button',{name:'New game'}).click();
+ await page.getByRole('button',{name:'Step',exact:true}).click();
+ await expect(page.locator('[data-motion=out]')).toHaveCount(3);
+ await expect(page.getByText('Player 1: played 3 tiles',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('New or rearranged meld')).toHaveCount(1);
+ await expect(page.locator('.player-motion').first().locator('.game-tile')).toHaveCount(1);
+ await page.emulateMedia({reducedMotion:'reduce'});
+ expect(await page.getByLabel('New or rearranged meld').evaluate(el=>getComputedStyle(el).animationName)).toBe('none');
+});
