@@ -54,7 +54,7 @@ export default function Home(){
  return <main className="mx-auto flex max-w-6xl flex-col gap-6 p-4 sm:p-8">
  <header className="flex flex-col gap-1"><h1 className="text-xl font-semibold">Rummikub</h1></header>
  <div className="flex flex-wrap items-end gap-3">
- <FieldGroup className="w-36 shrink-0"><Field><FieldLabel htmlFor="players">Players</FieldLabel><NativeSelect className="w-36" id="players" value={players} disabled={busy||running} onChange={e=>setPlayers(Number(e.target.value))}>{[2,3,4,5,6,7,8].map(n=><NativeSelectOption key={n} value={n}>{n} players</NativeSelectOption>)}</NativeSelect></Field></FieldGroup>
+ <FieldGroup className="w-36 shrink-0"><Field><FieldLabel htmlFor="players" className="sr-only">Players</FieldLabel><NativeSelect className="w-36" id="players" value={players} disabled={busy||running} onChange={e=>setPlayers(Number(e.target.value))}>{[2,3,4,5,6,7,8].map(n=><NativeSelectOption key={n} value={n}>{n} players</NativeSelectOption>)}</NativeSelect></Field></FieldGroup>
  <Button variant="outline" disabled={busy} onClick={newGame}>New game</Button>
  <Button disabled={!game||!!game.winners.length} onClick={()=>setRunning(v=>!v)}>{running?'Pause':'Play'}</Button>
  <Button variant="outline" disabled={!game||busy||running||!!game.winners.length} onClick={step}>{animating?'Moving…':busy?'Thinking…':'Step'}</Button>
