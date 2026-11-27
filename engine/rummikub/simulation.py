@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from .game import deal, step, winners
 from .solver import choose
+from .rules import display_meld
 from .tokens import encode, decode
 
 router=APIRouter(prefix='/games')
@@ -21,6 +22,7 @@ class Advance(BaseModel):
 def snapshot(id, record):
     state,revision,action=record
     data=asdict(state); data.pop('pile')
+    data['table']=[display_meld(m) for m in state.table]
     return dict(id=id,token=encode(id,record),**data,pile_count=len(state.pile),revision=revision,winners=winners(state),action=action,
         sets=2 if len(state.racks)>4 else 1,policy='Maximize tiles this turn (MILP); not optimal whole-game play')
 

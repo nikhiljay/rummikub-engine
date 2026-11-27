@@ -75,3 +75,29 @@ def test_solver_splits_existing_run_to_play_new_group():
     assert (4,17,30) in move
     assert all(m in patterns() for m in move)
     assert Counter(t for m in move for t in m)==Counter(range(9))+Counter((17,30))
+
+@pytest.mark.parametrize('meld,expected',[
+    ((21,22,24,52),(21,22,52,24)),
+    ((0,2,52),(0,52,2)),
+    ((11,12,52),(52,11,12)),
+    ((0,3,52,52),(0,52,52,3)),
+    ((1,2,52),(1,2,52)),
+    ((5,18,52),(5,18,52)),
+])
+def test_joker_display_order(meld,expected):
+    from rummikub.rules import display_meld
+    assert display_meld(meld)==expected
+    assert Counter(display_meld(meld))==Counter(meld)
+
+def test_display_catalog_matches_solver_score():
+    from rummikub.rules import display_meld
+    for meld,score in patterns().items():
+        ordered=display_meld(meld)
+        assert Counter(ordered)==Counter(meld)
+        real=[t for t in ordered if t!=52]
+        if len(set(t%13 for t in real))>1:
+            starts={t%13-i for i,t in enumerate(ordered) if t!=52}
+            assert len(starts)==1
+            start=starts.pop()
+            assert 0<=start and start+len(ordered)<=13
+            assert sum(range(start+1,start+len(ordered)+1))==score

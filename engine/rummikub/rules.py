@@ -41,3 +41,24 @@ def legal_moves(table, rack, opened):
                 visit(i,used+counts,melds+[m],score+points)
     visit(0,Counter(),[],0)
     return out
+
+
+def display_meld(meld):
+    """Place run jokers at represented ranks; match maximum-score interpretation.
+
+    Solver keys remain sorted multisets. Display order is never used for legality.
+    """
+    canonical=tuple(sorted(meld))
+    if canonical not in patterns(): raise ValueError('Invalid meld')
+    real=[t for t in canonical if t!=52]
+    candidates=[]
+    if len(canonical)<=4 and len({t%13 for t in real})==1 and len({t//13 for t in real})==len(real):
+        candidates.append(((real[0]%13+1)*len(canonical),canonical))
+    if len({t//13 for t in real})==1:
+        color=real[0]//13
+        for start in range(14-len(canonical)):
+            run=tuple(color*13+v for v in range(start,start+len(canonical)))
+            if all(t in run for t in real):
+                ordered=tuple(t if t in real else 52 for t in run)
+                candidates.append((sum(t%13+1 for t in run),ordered))
+    return max(candidates,key=lambda x:x[0])[1]
