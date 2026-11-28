@@ -1,6 +1,13 @@
 "use client";
 import Image from "next/image";
-import { Pause, Play, Plus, RotateCcw, SkipForward } from "lucide-react";
+import { Layers3, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  EmptyContent,
+} from "@/components/ui/empty";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Tile } from "@/components/game-tile";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -169,13 +176,13 @@ export default function Home() {
             <Button
               variant="outline"
               size="icon"
-              aria-label="New game"
-              title="New game"
-              disabled={busy}
+              aria-label="Restart game"
+              title="Restart game"
+              disabled={!game || busy}
               onClick={newGame}
             >
               <span className="inline-flex -translate-x-px">
-                {game ? <RotateCcw aria-hidden="true" /> : <Plus aria-hidden="true" />}
+                <RotateCcw aria-hidden="true" />
               </span>
             </Button>
             <Button
@@ -216,50 +223,64 @@ export default function Home() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <Card>
-        <CardHeader>
-          <CardTitle>Table</CardTitle>
-          <CardDescription data-draw-pile>
-            {game
-              ? `${game.pile_count} tiles to draw · ${game.revision} turns played`
-              : "Choose the number of players, then start a new game."}
-          </CardDescription>
-          {game && !finished && (
-            <CardAction>
-              <Badge variant="secondary">Player {displayedTurn! + 1}’s turn</Badge>
-            </CardAction>
-          )}
-        </CardHeader>
-        <CardContent
-          data-table-surface
-          className="flex min-h-32 flex-wrap content-start gap-4 pb-20"
-        >
-          {game?.table.length ? (
-            game.table.map((meld, meldIndex) => {
-              const signature = meld.join(",");
-              const occurrence = meldOccurrences.get(signature) || 0;
-              meldOccurrences.set(signature, occurrence + 1);
-              const changed =
-                !!previous &&
-                oldMelds.filter((m) => m === signature).length <= occurrence;
-              return (
-                <div
-                  className="meld-motion flex flex-wrap gap-1"
-                  data-changed={changed}
-                  key={`${signature}-${occurrence}`}
-                  aria-label={changed ? "New or rearranged meld" : "Meld"}
-                >
-                  {layout.table[meldIndex]?.map(({ id, key }) => (
-                    <Tile key={key} tileKey={key} id={id} />
-                  ))}
-                </div>
-              );
-            })
-          ) : (
-            <p className="text-sm text-muted-foreground">Melds will appear here.</p>
-          )}
-        </CardContent>
-      </Card>
+      {!game ? (
+        <Empty className="min-h-64 border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Layers3 aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>No game started</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button disabled={busy} onClick={newGame}>
+              New game
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Table</CardTitle>
+            <CardDescription data-draw-pile>
+              {`${game.pile_count} tiles to draw · ${game.revision} turns played`}
+            </CardDescription>
+            {game && !finished && (
+              <CardAction>
+                <Badge variant="secondary">Player {displayedTurn! + 1}’s turn</Badge>
+              </CardAction>
+            )}
+          </CardHeader>
+          <CardContent
+            data-table-surface
+            className="flex min-h-32 flex-wrap content-start gap-4 pb-20"
+          >
+            {game?.table.length ? (
+              game.table.map((meld, meldIndex) => {
+                const signature = meld.join(",");
+                const occurrence = meldOccurrences.get(signature) || 0;
+                meldOccurrences.set(signature, occurrence + 1);
+                const changed =
+                  !!previous &&
+                  oldMelds.filter((m) => m === signature).length <= occurrence;
+                return (
+                  <div
+                    className="meld-motion flex flex-wrap gap-1"
+                    data-changed={changed}
+                    key={`${signature}-${occurrence}`}
+                    aria-label={changed ? "New or rearranged meld" : "Meld"}
+                  >
+                    {layout.table[meldIndex]?.map(({ id, key }) => (
+                      <Tile key={key} tileKey={key} id={id} />
+                    ))}
+                  </div>
+                );
+              })
+            ) : (
+              <p className="text-sm text-muted-foreground">Melds will appear here.</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
       {game && (
         <>
           <div className="grid gap-4 sm:grid-cols-2">

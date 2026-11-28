@@ -35,7 +35,10 @@ async function setup(page: Page) {
     }),
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page
+    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .and(page.locator(":enabled"))
+    .click();
 }
 test("table growth does not fly untouched opponent tiles; resize restores visibility", async ({
   page,
@@ -101,7 +104,10 @@ test("reduced motion creates no overlays and scrolling cleans active flight", as
   await expect(page.locator(".flying-tile")).toHaveCount(0);
   await expect(page.locator(".move-cue")).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.getByRole("button", { name: "New game" }).click();
+  await page
+    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .and(page.locator(":enabled"))
+    .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect.poll(() => page.locator(".flying-tile").count()).toBeGreaterThan(0);
   await page.evaluate(() => window.dispatchEvent(new Event("scroll")));
@@ -137,7 +143,10 @@ test("drawing animates only the new tile, not the existing rack", async ({ page 
     }),
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page
+    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .and(page.locator(":enabled"))
+    .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(page.locator(".flying-tile")).toHaveCount(1);
   await expect(page.locator(".flying-tile")).toHaveAttribute("aria-label", "Red 2");
@@ -181,7 +190,10 @@ test("unchanged melds stay in place when solver order changes", async ({ page })
     }),
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page
+    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .and(page.locator(":enabled"))
+    .click();
   await expect(page.locator(".meld-motion")).toHaveCount(2);
   const before = await page.locator(".meld-motion").evaluateAll((es) =>
     es.map((e) => ({
@@ -262,7 +274,10 @@ for (const { width, swap } of [
       }),
     );
     await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
-    await page.getByRole("button", { name: "New game" }).click();
+    await page
+      .getByRole("button", { name: /^(New game|Restart game)$/ })
+      .and(page.locator(":enabled"))
+      .click();
     await page.getByRole("button", { name: "Step", exact: true }).click();
     await expect.poll(() => page.locator(".flying-tile").count()).toBeGreaterThan(0);
     await page.screenshot({
@@ -444,7 +459,10 @@ test("neighboring melds shift while the fourth tile fills the opened space", asy
     }),
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page
+    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .and(page.locator(":enabled"))
+    .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
   const shifting = page.locator(
     '.flying-tile[data-flight="active"]:is([data-color="Blue"], [data-color="Black"])',
@@ -501,7 +519,10 @@ test("tiles from one rack assemble together even when closing gaps", async ({ pa
     }),
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page
+    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .and(page.locator(":enabled"))
+    .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
   const trio = page.locator(
     '.flying-tile[data-flight="active"]:is([aria-label="Red 1"], [aria-label="Red 2"], [aria-label="Red 3"])',
@@ -547,7 +568,10 @@ test("a run shifts as the fourth tile approaches without crossing it", async ({
     }),
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page
+    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .and(page.locator(":enabled"))
+    .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(page.locator('.flying-tile[data-flight="active"]')).toHaveCount(4);
   const overlaps = await page.evaluate(async () => {

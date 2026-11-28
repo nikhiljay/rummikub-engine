@@ -2,10 +2,19 @@ import { test, expect } from "@playwright/test";
 test.setTimeout(60000);
 test("deal, step, play, pause and mobile layout", async ({ page }, testInfo) => {
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
+  await expect(page.locator('[data-slot="empty"]')).toBeVisible();
+  await expect(page.getByText("Table", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Restart game", exact: true }),
+  ).toBeDisabled();
+  await page.screenshot({ path: testInfo.outputPath("empty.png"), fullPage: true });
   await expect(page.getByRole("button", { name: "Step", exact: true })).toBeDisabled();
   for (const n of [2, 4, 8]) {
     await page.getByLabel("Players", { exact: true }).selectOption(String(n));
-    await page.getByRole("button", { name: "New game" }).click();
+    await page
+      .getByRole("button", { name: /^(New game|Restart game)$/ })
+      .and(page.locator(":enabled"))
+      .click();
     await expect(
       page.getByText("14 tiles · Needs 30 to open", { exact: true }),
     ).toHaveCount(n);
@@ -61,7 +70,10 @@ test("move animation preserves duplicate tiles and honors reduced motion", async
     }),
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page
+    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .and(page.locator(":enabled"))
+    .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect.poll(() => page.locator(".flying-tile").count()).toBeGreaterThan(0);
   await expect
@@ -127,7 +139,10 @@ test("reorganization keeps existing tile identities while moving rack tiles", as
     }),
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page
+    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .and(page.locator(":enabled"))
+    .click();
   await expect(page.locator("[data-tile-key]")).toHaveCount(12);
   const before = await page
     .locator("[data-tile-key]")
@@ -173,7 +188,10 @@ test("two melds travel sequentially, not simultaneously", async ({ page }) => {
     }),
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page
+    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .and(page.locator(":enabled"))
+    .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(page.locator('.move-cue[data-phase="cue"]')).toHaveCount(1);
   await expect(page.locator('.flying-tile[data-flight="active"]')).toHaveCount(0);
