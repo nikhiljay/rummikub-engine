@@ -2,7 +2,7 @@
 import Image from 'next/image';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {flushSync} from 'react-dom';
-import {reconcileTiles,captureTiles,animateTiles,pauseMotion,type MotionControl,type TileLayout} from '@/lib/tile-motion';
+import {reconcileTiles,stableTableOrder,captureTiles,animateTiles,pauseMotion,type MotionControl,type TileLayout} from '@/lib/tile-motion';
 import {Button} from '@/components/ui/button';
 import {Badge} from '@/components/ui/badge';
 import {Card,CardHeader,CardTitle,CardDescription,CardContent,CardAction} from '@/components/ui/card';
@@ -42,6 +42,7 @@ export default function Home(){
    const controller=new AbortController();abort.current=controller;
    try{const r=await fetch('/api/games'+path,{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:'Unable to update the game.');const before=current.current;
    const sameGame=before?.id===data.id;
+   if(sameGame)data.table=stableTableOrder(data.table,before.table);
    const origins=sameGame?captureTiles():new Map();
    const pile=document.querySelector('[data-draw-pile]')?.getBoundingClientRect();
    const nextLayout=reconcileTiles(data.racks,data.table,sameGame?layoutRef.current:undefined);

@@ -48,3 +48,18 @@ test('drawing animates only the new tile, not the existing rack',async({page})=>
  await expect(page.locator('.flying-tile')).toHaveCount(0);
  await expect(page.locator('[data-rack="0"] [data-tile-key]')).toHaveCount(4);
 });
+
+test('unchanged melds stay in place when solver order changes',async({page})=>{
+ const g={id:'stable',token:'demo',racks:[[26,27,28],[12]],table:[[0,1,2],[13,14,15]],opened:[true,true],turn:0,revision:0,pile_count:50,winners:[],action:'',sets:1};
+ await page.route('**/api/games',r=>r.fulfill({json:g}));
+ await page.route('**/api/games/stable/step',r=>r.fulfill({json:{...g,racks:[[],[12]],table:[[26,27,28],[13,14,15],[0,1,2]],turn:1,revision:1,winners:[0]}}));
+ await page.goto(process.env.TEST_BASE_URL||'http://localhost:3100');await page.getByRole('button',{name:'New game'}).click();
+ await expect(page.locator('.meld-motion')).toHaveCount(2);
+ const before=await page.locator('.meld-motion').evaluateAll(es=>es.map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,keys:Array.from(e.querySelectorAll('[data-tile-key]')).map(t=>t.getAttribute('data-tile-key'))})));
+ await page.getByRole('button',{name:'Step',exact:true}).click();await expect(page.locator('.meld-motion')).toHaveCount(3);
+ const after=await page.locator('.meld-motion').evaluateAll(es=>es.slice(0,2).map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,keys:Array.from(e.querySelectorAll('[data-tile-key]')).map(t=>t.getAttribute('data-tile-key'))})));
+ expect(after).toEqual(before);
+ await expect(page.locator('.meld-motion[data-motion-active=true]')).toHaveCount(1);
+ await expect(page.locator('.flying-tile')).toHaveCount(0);
+ await expect(page.locator('.meld-motion[data-motion-active]')).toHaveCount(0);
+});

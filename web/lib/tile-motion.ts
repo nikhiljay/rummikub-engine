@@ -4,6 +4,21 @@ export type TileLayout = {racks:TileToken[][];table:TileToken[][]};
 let serial=0;
 const fresh=(id:number):TileToken=>({id,key:`tile-${serial++}`});
 const take=(pool:TileToken[],id:number)=>{const i=pool.findIndex(t=>t.id===id);return i<0?undefined:pool.splice(i,1)[0]};
+/** Keep solver enumeration order from shuffling the whole table visually. */
+export function stableTableOrder(next:number[][],previous:number[][]):number[][] {
+ const remaining=next.map(m=>[...m]);
+ const slots:(number[]|undefined)[]=previous.map(old=>{
+  const i=remaining.findIndex(m=>m.length===old.length&&m.every((t,j)=>t===old[j]));
+  return i<0?undefined:remaining.splice(i,1)[0];
+ });
+ for(let i=0;i<slots.length;i++){
+  if(slots[i])continue;
+  const overlap=remaining.map(m=>{const pool=[...m];return previous[i].reduce((n,t)=>{const k=pool.indexOf(t);if(k<0)return n;pool.splice(k,1);return n+1},0)});
+  const best=Math.max(0,...overlap);
+  if(best>0)slots[i]=remaining.splice(overlap.indexOf(best),1)[0];
+ }
+ return [...slots.filter((m):m is number[]=>!!m),...remaining];
+}
 export function reconcileTiles(racks:number[][],table:number[][],old?:TileLayout):TileLayout {
  if(!old)return {racks:racks.map(r=>r.map(fresh)),table:table.map(m=>m.map(fresh))};
  const rackPools=old.racks.map(r=>[...r]);
@@ -26,7 +41,7 @@ export async function animateTiles(before:ReturnType<typeof captureTiles>,pile?:
  if(media.matches)return;
  const cleanups:(()=>void)[]=[];
  const animations:Animation[]=[];
- const groups=new Map<Element, {el:HTMLElement;clone:HTMLElement;dx:number;dy:number}[]>();
+ const groups=new Map<Element, {el:HTMLElement;clone:HTMLElement;dx:number;dy:number;onTable:boolean}[]>();
  let cancelled=false;
  const cancel=()=>{cancelled=true;animations.forEach(a=>a.cancel())};
  control.cancel=cancel;
@@ -56,25 +71,28 @@ export async function animateTiles(before:ReturnType<typeof captureTiles>,pile?:
    document.body.append(clone);el.style.visibility='hidden';
    const group=el.closest('.meld-motion')??el.closest('.player-motion')??el;
    if(!groups.has(group))groups.set(group,[]);
-   groups.get(group)!.push({el,clone,dx,dy});
+   groups.get(group)!.push({el,clone,dx,dy,onTable:source?.zone==='table'&&zone(el)==='table'});
   }
-  const batches=[...groups.values()];
+  const batches=[...groups.entries()];
   for(let groupIndex=0;groupIndex<batches.length;groupIndex++){
    while(control.paused&&!cancelled)await new Promise(resolve=>setTimeout(resolve,40));
    if(cancelled)break;
-   const batch=batches[groupIndex];
-   const active=batch.map(({clone,dx,dy},index)=>{
+   const [target,batch]=batches[groupIndex];
+   target.setAttribute('data-motion-active','true');
+   cleanups.push(()=>target.removeAttribute('data-motion-active'));
+   const active=batch.map(({clone,dx,dy,onTable},index)=>{
     clone.dataset.flight='active';
     return register(clone.animate([
      {transform:`translate(${dx}px,${dy}px) scale(1)`,boxShadow:'0 4px 8px #0002'},
-     {offset:.45,transform:`translate(${dx*.55}px,${dy*.55-24}px) scale(1.12)`,boxShadow:'0 12px 20px #0003'},
+     {offset:.45,transform:`translate(${dx*.55}px,${dy*.55-(onTable?0:18)}px) scale(${onTable?1:1.06})`,boxShadow:'0 6px 10px #0002'},
      {transform:'translate(0,0) scale(1)',boxShadow:'0 1px 2px #0001'}
-    ],{duration:Math.abs(dy)>100?950:650,delay:Math.min(index*60,180),fill:'both',easing:'cubic-bezier(.22,.65,.25,1)'}));
+    ],{duration:onTable?420:800,delay:Math.min(index*65,200),fill:'both',easing:'cubic-bezier(.22,.65,.25,1)'}));
    });
    await Promise.all(active.map(a=>a.finished.catch(()=>{})));
    batch.forEach(({el,clone})=>{clone.remove();el.style.visibility=''});
+   target.removeAttribute('data-motion-active');
    active.forEach(a=>a.cancel());
-   if(!cancelled&&groupIndex<batches.length-1)await new Promise(resolve=>setTimeout(resolve,160));
+   if(!cancelled&&groupIndex<batches.length-1)await new Promise(resolve=>setTimeout(resolve,90));
   }
   if(!cancelled)await Promise.all(animations.filter(a=>a.playState!=='idle').map(a=>a.finished.catch(()=>{})));
  }finally{
