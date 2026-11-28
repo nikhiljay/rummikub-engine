@@ -107,4 +107,6 @@ def probabilities(id: str, request: Advance):
         raise HTTPException(422, str(e)) from e
     if revision != request.revision:
         raise HTTPException(409, "Snapshot revision mismatch")
-    return dict(revision=revision, **estimate(state, samples=64, seed=revision))
+    return dict(
+        revision=revision, **estimate(state, samples=32, seed=revision, seconds=1.0)
+    )

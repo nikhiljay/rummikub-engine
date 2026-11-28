@@ -1,0 +1,92 @@
+# Engine benchmarks — 2026-11-27
+
+The current search uses cached rollout plans, run splits, joker reuse, shared
+hidden worlds and a paired-evidence threshold before abandoning the greedy
+candidate. Both move search and spectator estimates have one-second **soft**
+budgets. They are not guaranteed deadlines or proof of optimal play.
+
+## Method
+
+Each deal is first played by all-greedy bots, then replayed with the strategic
+bot in every seat. Opponents use the actual MILP tile-count policy with a two-second
+solver limit, not the approximate rollout policy. Ties split win credit. Games
+still unfinished at 400 turns are censored, not counted as losses. None of the
+reported campaigns censored a game.
+
+The primary comparison gives both policies the same solver configuration
+(`presolve=False`), so gains cannot be attributed simply to fixing the opponent's
+solver timeout. Search requests up to 64 shared worlds within one second and
+retains greedy unless at least eight comparisons complete and the estimated gain
+exceeds both 3 percentage points and one paired standard error. This selection
+heuristic is not a formal significance test.
+
+Confidence intervals resample whole deals (5,000 bootstrap replicates), preserving
+correlation between seats. These intervals cover deal variation in these runs;
+they do not establish strength against humans or other rules/policies. They are
+not adjusted for comparisons across multiple development campaigns.
+
+Measured locally on an Apple M5 Max with 48 GiB RAM, Python 3.13.12 and SciPy
+1.18.1. Each campaign used six worker processes; some campaigns overlapped.
+Wall-clock budgets make moves, completed samples and timing hardware/load dependent,
+even with fixed seeds. Development seeds 2000–2005 were separate from evaluation.
+
+## Results
+
+The primary matched-solver four-player run shows an advantage in this setup; the two-player result remains inconclusive. Other configurations gave mixed results, so this is not evidence of universal superiority.
+
+| Campaign | Players | Paired games / deals | Strategic / greedy win rate | Gain, 95% interval (pp) | Mean / p95 / max seconds |
+|---|---:|---:|---:|---:|---:|
+| [Matched solver, final](../engine/benchmarks/matched-two-player.json) | 2 | 80 / 40 | 52.5% / 50.0% | +2.5 [-7.5, +12.5] | 0.49 / 1.00 / 1.04 |
+| [Matched solver, final](../engine/benchmarks/matched-four-player.json) | 4 | 96 / 24 | 33.3% / 25.0% | +8.3 [+3.1, +13.5] | 0.45 / 1.00 / 1.13 |
+| [Final vs older greedy](../engine/benchmarks/final-two-player.json) | 2 | 80 / 40 | 52.5% / 50.0% | +2.5 [-7.5, +12.5] | 0.50 / 1.00 / 1.06 |
+| [Final vs older greedy](../engine/benchmarks/final-four-player.json) | 4 | 96 / 24 | 24.0% / 25.0% | -1.0 [-7.3, +6.2] | 0.50 / 1.00 / 2.12 |
+| [Before latency fix](../engine/benchmarks/heldout-two-player.json) | 2 | 80 / 40 | 52.5% / 50.0% | +2.5 [-7.5, +12.5] | 0.59 / 1.00 / 25.15 |
+| [Before latency fix](../engine/benchmarks/heldout-four-player.json) | 4 | 96 / 24 | 28.1% / 25.0% | +3.1 [-4.2, +10.4] | 0.60 / 1.00 / 12.09 |
+
+These six campaigns contain 720 complete games, including the all-greedy reference games. The primary final matched comparisons contain 240 games: 176 paired seat comparisons across 64 independent deals. Do not treat seats from the same deal as independent samples.
+
+## Latency regression
+
+A dense-table fixture reproduced a solver setup overrun: a requested 0.4-second
+solve took 6.18 seconds and found no move with presolve enabled. With presolve
+disabled, the same position solved optimally in 0.21 seconds, playing 19 tiles.
+These are measured examples, not a universal speed guarantee. Earlier evaluation
+runs saw strategic decisions as slow as 25.15 seconds; final maxima are above.
+
+Fixture: `engine/benchmarks/fixtures/dense-table.json`. Replay from `engine/`:
+
+```sh
+uv run python -m benchmarks.latency
+```
+
+Probability estimates previously ran 64 simulations without a wall-time budget.
+They now request up to 32 and stop between rollout turns at a one-second soft
+budget. Completed, censored and unattempted counts remain explicit. This trades
+sampling precision for responsiveness; unfinished games never become fake losses.
+
+## Forecast quality
+
+`engine/benchmarks/calibration-results.json` contains Brier scores and five
+reliability bins. These use the first available selected-move forecast in each
+game. They are diagnostic, have selection bias and correlated seats, and are not
+a calibration test of the visible-rack spectator badges. In the matched four-player
+run, Brier error was 0.259 versus 0.240 for a constant 25% forecast on the same
+games (lower is better). The forecasts are not calibrated; better move selection
+does not establish accurate absolute win percentages.
+
+## Reproduce
+
+From `engine/`:
+
+```sh
+uv run python -m benchmarks.league --start 9000 --seeds 24 --players 4 --workers 6 --output benchmarks/matched-four-player.json
+uv run python -m benchmarks.league --start 10000 --seeds 40 --players 2 --workers 6 --output benchmarks/matched-two-player.json
+uv run python -m benchmarks.calibration benchmarks/matched-four-player.json benchmarks/matched-two-player.json
+uv run python -m benchmarks.live --output benchmarks/live-after.json
+```
+
+The `matched-*` files are the primary final comparisons. `final-*` keeps the final
+search against the older greedy solver configuration; `heldout-*` predates the
+presolve fix; `dev-*` records the development checks. All raw records are retained,
+including losses and latency outliers. Do not pool different versions into one
+strength claim. Future tuning should use new evaluation seeds.

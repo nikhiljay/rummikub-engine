@@ -1,0 +1,16 @@
+[
+  {
+    "presolve": true,
+    "requested_seconds": 0.4,
+    "elapsed": 6.183425666997209,
+    "status": "time limit; drew without a proven best move",
+    "tiles_played": 0
+  },
+  {
+    "presolve": false,
+    "requested_seconds": 0.4,
+    "elapsed": 0.21209166600601748,
+    "status": "optimal",
+    "tiles_played": 19
+  }
+]

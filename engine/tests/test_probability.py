@@ -66,3 +66,61 @@ def test_probability_endpoint_uses_authenticated_revision():
         == 409
     )
     assert client.post(url, json={"token": "invalid", "revision": 0}).status_code == 422
+
+
+def test_feasible_catalog_matches_reference_with_duplicates_and_jokers():
+    from random import Random
+
+    from rummikub.probability import available_patterns, rack_patterns
+    from rummikub.rules import DECK
+
+    rng = Random(123)
+    for _ in range(100):
+        deck = list(DECK * 2)
+        rng.shuffle(deck)
+        rack = tuple(sorted(deck[: rng.randrange(8, 30)]))
+        counts = Counter(rack)
+        expected = tuple(m for m, _, _, c in rack_patterns() if not c - counts)
+        assert available_patterns(rack) == expected
+
+
+def test_rollout_can_prepend_multiple_tiles():
+    state = State(((0, 1), (12,)), (), ((2, 3, 4),), (True, True))
+    move = fast_move(state)
+    assert move == ((0, 1, 2, 3, 4),)
+    assert winners(step(state, move, False)) == (0,)
+
+
+def test_rollout_checks_extensions_before_using_rack_melds():
+    state = State(((0, 1, 2, 3), (12,)), (), ((13, 26, 39),), (True, True))
+    move = fast_move(state)
+    assert sum(map(len, move)) == 7
+    assert winners(step(state, move, False)) == (0,)
+
+
+def test_rollout_reorganizes_run_to_go_out():
+    state = State(((17, 30), (12,)), (), (tuple(range(9)),), (True, True))
+    move = fast_move(state)
+    assert move is not None
+    assert (4, 17, 30) in move
+    assert winners(step(state, move)) == (0,)
+
+
+def test_rollout_replays_retrieved_joker_and_duplicate_melds():
+    state = State(((2, 20, 22), (12,)), (), ((0, 1, 52),), (True, True))
+    move = fast_move(state)
+    assert move is not None
+    assert (0, 1, 2) in move and (20, 22, 52) in move
+    assert winners(step(state, move)) == (0,)
+    repeated = State(((9, 10, 11) * 2, (1,)), (), opened=(False, False))
+    move = fast_move(repeated)
+    assert move == ((9, 10, 11), (9, 10, 11))
+
+
+def test_estimate_deadline_reports_unattempted_instead_of_fake_losses():
+    result = estimate(deal(), samples=32, seconds=0)
+    assert result["probabilities"] is None
+    assert result["unattempted"] == 32
+    assert result["completed"] == result["censored"] == 0
+    terminal = State(((), (1,)), (), opened=(True, True))
+    assert estimate(terminal, seconds=0)["probabilities"] == [1, 0]

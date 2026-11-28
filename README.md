@@ -5,6 +5,7 @@ Strategic Rummikub analysis with simulated win probabilities.
 - `engine/` — Python rules, simulator, strategy, FastAPI, and tests.
 - `web/` — shadcn simulation viewer for 2–8 players.
 - `docs/engine.md` — rules, assumptions, and implementation limits.
+- `docs/benchmarks.md` — measured speed, win rate, and uncertainty.
 
 ```sh
 cd engine

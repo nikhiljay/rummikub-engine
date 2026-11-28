@@ -1,0 +1,320 @@
+{
+  "benchmarks/matched-two-player.json": {
+    "forecasts": 80,
+    "brier": 0.25600896371496623,
+    "equal_chance_brier": 0.25,
+    "bins": [
+      {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "count": 1,
+        "predicted": 0.14285714285714285,
+        "observed": 0
+      },
+      {
+        "interval": [
+          0.2,
+          0.4
+        ],
+        "count": 11,
+        "predicted": 0.30712235996326903,
+        "observed": 0.45454545454545453
+      },
+      {
+        "interval": [
+          0.4,
+          0.6
+        ],
+        "count": 39,
+        "predicted": 0.4898739704854256,
+        "observed": 0.5128205128205128
+      },
+      {
+        "interval": [
+          0.6,
+          0.8
+        ],
+        "count": 25,
+        "predicted": 0.6731546982429335,
+        "observed": 0.6
+      },
+      {
+        "interval": [
+          0.8,
+          1.0
+        ],
+        "count": 4,
+        "predicted": 0.8351010101010101,
+        "observed": 0.5
+      }
+    ],
+    "note": "First available selected-move forecast per game. Correlated seats, selection bias and limited samples: diagnostic only, not calibrated spectator badge accuracy."
+  },
+  "benchmarks/matched-four-player.json": {
+    "forecasts": 90,
+    "brier": 0.25870296275986776,
+    "equal_chance_brier": 0.24027777777777778,
+    "bins": [
+      {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "count": 37,
+        "predicted": 0.10644287580890148,
+        "observed": 0.32432432432432434
+      },
+      {
+        "interval": [
+          0.2,
+          0.4
+        ],
+        "count": 34,
+        "predicted": 0.2922282711055644,
+        "observed": 0.35294117647058826
+      },
+      {
+        "interval": [
+          0.4,
+          0.6
+        ],
+        "count": 17,
+        "predicted": 0.47552959343616785,
+        "observed": 0.4117647058823529
+      },
+      {
+        "interval": [
+          0.6,
+          0.8
+        ],
+        "count": 2,
+        "predicted": 0.678030303030303,
+        "observed": 0.5
+      },
+      {
+        "interval": [
+          0.8,
+          1.0
+        ],
+        "count": 0,
+        "predicted": null,
+        "observed": null
+      }
+    ],
+    "note": "First available selected-move forecast per game. Correlated seats, selection bias and limited samples: diagnostic only, not calibrated spectator badge accuracy."
+  },
+  "benchmarks/final-two-player.json": {
+    "forecasts": 80,
+    "brier": 0.2930540917896292,
+    "equal_chance_brier": 0.25,
+    "bins": [
+      {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "count": 1,
+        "predicted": 0.16666666666666666,
+        "observed": 0
+      },
+      {
+        "interval": [
+          0.2,
+          0.4
+        ],
+        "count": 8,
+        "predicted": 0.34810734769616347,
+        "observed": 0.75
+      },
+      {
+        "interval": [
+          0.4,
+          0.6
+        ],
+        "count": 36,
+        "predicted": 0.48490526704213494,
+        "observed": 0.5555555555555556
+      },
+      {
+        "interval": [
+          0.6,
+          0.8
+        ],
+        "count": 32,
+        "predicted": 0.6831389313811189,
+        "observed": 0.46875
+      },
+      {
+        "interval": [
+          0.8,
+          1.0
+        ],
+        "count": 3,
+        "predicted": 0.8111111111111111,
+        "observed": 0.3333333333333333
+      }
+    ],
+    "note": "First available selected-move forecast per game. Correlated seats, selection bias and limited samples: diagnostic only, not calibrated spectator badge accuracy."
+  },
+  "benchmarks/final-four-player.json": {
+    "forecasts": 92,
+    "brier": 0.21045062793528593,
+    "equal_chance_brier": 0.1875,
+    "bins": [
+      {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "count": 33,
+        "predicted": 0.10885243872065088,
+        "observed": 0.24242424242424243
+      },
+      {
+        "interval": [
+          0.2,
+          0.4
+        ],
+        "count": 46,
+        "predicted": 0.2775364673640489,
+        "observed": 0.2826086956521739
+      },
+      {
+        "interval": [
+          0.4,
+          0.6
+        ],
+        "count": 12,
+        "predicted": 0.4659164591762631,
+        "observed": 0.16666666666666666
+      },
+      {
+        "interval": [
+          0.6,
+          0.8
+        ],
+        "count": 1,
+        "predicted": 0.625,
+        "observed": 0
+      },
+      {
+        "interval": [
+          0.8,
+          1.0
+        ],
+        "count": 0,
+        "predicted": null,
+        "observed": null
+      }
+    ],
+    "note": "First available selected-move forecast per game. Correlated seats, selection bias and limited samples: diagnostic only, not calibrated spectator badge accuracy."
+  },
+  "benchmarks/heldout-two-player.json": {
+    "forecasts": 80,
+    "brier": 0.26464263931450216,
+    "equal_chance_brier": 0.25,
+    "bins": [
+      {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "count": 0,
+        "predicted": null,
+        "observed": null
+      },
+      {
+        "interval": [
+          0.2,
+          0.4
+        ],
+        "count": 10,
+        "predicted": 0.3526173826173826,
+        "observed": 0.6
+      },
+      {
+        "interval": [
+          0.4,
+          0.6
+        ],
+        "count": 44,
+        "predicted": 0.5017083787053707,
+        "observed": 0.5
+      },
+      {
+        "interval": [
+          0.6,
+          0.8
+        ],
+        "count": 25,
+        "predicted": 0.6682326489300173,
+        "observed": 0.56
+      },
+      {
+        "interval": [
+          0.8,
+          1.0
+        ],
+        "count": 1,
+        "predicted": 0.8888888888888888,
+        "observed": 0
+      }
+    ],
+    "note": "First available selected-move forecast per game. Correlated seats, selection bias and limited samples: diagnostic only, not calibrated spectator badge accuracy."
+  },
+  "benchmarks/heldout-four-player.json": {
+    "forecasts": 91,
+    "brier": 0.22645835139024964,
+    "equal_chance_brier": 0.21085164835164835,
+    "bins": [
+      {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "count": 33,
+        "predicted": 0.0846368565668584,
+        "observed": 0.30303030303030304
+      },
+      {
+        "interval": [
+          0.2,
+          0.4
+        ],
+        "count": 39,
+        "predicted": 0.2971317645495644,
+        "observed": 0.28205128205128205
+      },
+      {
+        "interval": [
+          0.4,
+          0.6
+        ],
+        "count": 16,
+        "predicted": 0.47394683167709484,
+        "observed": 0.3125
+      },
+      {
+        "interval": [
+          0.6,
+          0.8
+        ],
+        "count": 3,
+        "predicted": 0.6426767676767676,
+        "observed": 0.3333333333333333
+      },
+      {
+        "interval": [
+          0.8,
+          1.0
+        ],
+        "count": 0,
+        "predicted": null,
+        "observed": null
+      }
+    ],
+    "note": "First available selected-move forecast per game. Correlated seats, selection bias and limited samples: diagnostic only, not calibrated spectator badge accuracy."
+  }
+}

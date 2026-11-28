@@ -57,7 +57,10 @@ def step(
             (s.turn + 1) % len(s.racks),
             s.passes + 1 if not s.pile else 0,
         )
-    if validate and move not in legal_moves(s.table, racks[s.turn], opened[s.turn]):
+    if validate and tuple(sorted(move)) not in {
+        tuple(sorted(candidate))
+        for candidate in legal_moves(s.table, racks[s.turn], opened[s.turn])
+    }:
         raise ValueError("Illegal move")
     played = Counter(t for m in move for t in m) - Counter(
         t for m in s.table for t in m

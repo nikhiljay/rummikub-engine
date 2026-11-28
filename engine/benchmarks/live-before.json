@@ -1,0 +1,41 @@
+[
+  {
+    "seed": 1,
+    "round_trip_seconds": 3.7171370829455554,
+    "decision": {
+      "policy": "sampled win probability",
+      "completed": 24,
+      "censored": 0,
+      "unattempted": 0,
+      "candidates": 2,
+      "probabilities": [
+        0.20833333333333334,
+        0.2708333333333333,
+        0.3541666666666667,
+        0.16666666666666666
+      ],
+      "elapsed": 3.4695538710000164,
+      "label": "Uniform hidden racks and draws; shared sampled worlds; restricted greedy rollouts. Bounded candidate search, not proven optimal or calibrated."
+    }
+  },
+  {
+    "seed": 1000,
+    "round_trip_seconds": 0.511992542014923,
+    "decision": {
+      "policy": "only candidate",
+      "completed": 0,
+      "candidates": 1,
+      "elapsed": 0.1597007579999854
+    }
+  },
+  {
+    "seed": 42,
+    "round_trip_seconds": 0.4705955410026945,
+    "decision": {
+      "policy": "only candidate",
+      "completed": 0,
+      "candidates": 1,
+      "elapsed": 0.17016927800000303
+    }
+  }
+]

@@ -11,7 +11,7 @@ Interactive API schema: http://localhost:8000/docs. POST `/analyze` accepts tabl
 
 106 tiles, 14 tiles per player. Opening requires at least 30 points entirely from rack; existing table remains unchanged on the opening turn. Jokers score their represented value. After opening, table jokers can be rearranged freely, but every table tile must remain on the table. This is a declared permissive variant, not an implementation of every edition's joker retrieval restrictions. No wrapping runs. A draw ends the turn; voluntary draws are allowed. Empty rack wins immediately. Four consecutive passes with an empty pile end the game; lowest rack penalty wins, ties split credit; jokers cost 30.
 
-Estimates are simulated, not calibrated human win probabilities. They assume uniform hidden tiles and greedy opponents, ignore historical evidence, and use perfect-information-free greedy rollout moves (each player uses only their own rack and public table). Estimates exclude censored rollouts and report their count. Selecting the best estimate introduces selection bias. No confidence interval or proven strategic advantage yet.
+Estimates are simulated, not calibrated human win probabilities. They assume uniform hidden tiles and greedy opponents, ignore historical evidence, and use perfect-information-free greedy rollout moves (each player uses only their own rack and public table). Estimates exclude censored rollouts and report their count. Selecting the best estimate introduces selection bias. Paired benchmark confidence intervals are documented in [benchmarks.md](benchmarks.md); no established general advantage across player counts yet.
 
 ## Solver evaluation and next steps
 
@@ -19,7 +19,7 @@ Estimates are simulated, not calibrated human win probabilities. They assume uni
 
 [DP research](https://arxiv.org/abs/1604.07553) offers a rank-based alternative. [RummySolver](https://github.com/vxirau/RummySolver) is another integration candidate. Neither has been installed or runtime-benchmarked here. The current independent exhaustive implementation is the correctness oracle for future acceleration.
 
-Large real-game tables can be intractable with the legacy `/analyze` reference generator. Do not expose that synchronous API publicly: it has no execution deadline, authentication, or job queue. A small paired speed/win-rate smoke benchmark is available below; statistically powered strength/calibration benchmarks, independent solver cross-checks, and a Next.js bar chart remain unfinished. Before claiming a strategic gain, run paired seeded deals with seat rotation, held-out outcome calibration (Brier score/reliability bins), runtime distributions, and confidence intervals against both greedy policies. Keep fitting and evaluation seeds separate.
+Large real-game tables can be intractable with the legacy `/analyze` reference generator. Do not expose that synchronous API publicly: it has no execution deadline, authentication, or job queue. Larger paired benchmarks, latency distributions and diagnostic calibration bins are available in [benchmarks.md](benchmarks.md). Independent solver cross-checks, demonstrated superiority, calibrated spectator probabilities and a Next.js bar chart remain unfinished. Keep fitting and evaluation seeds separate.
 
 Future layers: bounded solver workers; history-conditioned beliefs; information-set MCTS; self-play networks. Camera recognition should emit the same structured position with confidence and require human correction before analysis.
 
@@ -40,9 +40,11 @@ The personal Vercel project is `rummikub-engine`, connected to `nikhiljay/rummik
 ### Spectator win estimates
 
 `POST /games/{id}/probabilities` accepts the signed snapshot and revision. It runs
-64 simulations with all visible racks fixed and the remaining draw order shuffled.
-The lightweight rollout policy forms rack melds and extends table melds; it does
-not perform the full rearrangements used by the live MILP player. Estimates are
+up to 32 simulations within a one-second soft budget, with all visible racks fixed
+and the remaining draw order shuffled.
+The rollout policy forms rack melds, extends table melds, splits runs to reuse
+a tile, and replaces/replays table jokers. It does not exhaustively reorganize
+the whole table like the MILP player. Estimates are
 uncalibrated, conditional on completed rollouts, and split tied wins equally.
 Unfinished rollouts are reported separately, never counted as losses. These are
 spectator estimates, not the hidden-rack candidate analysis at `/analyze`.
@@ -66,15 +68,20 @@ Every candidate is evaluated on the same uniform hidden-rack/draw-pile samples.
 The search never reads opponents' tile identities or the actual draw order to
 form its beliefs. It supports 2–8 players, both deck sizes, opening flags, turn
 order and blocked-game passes. Immediate wins bypass simulation. Otherwise it
-aims for 24 shared worlds within a four-second soft budget, including candidate
-generation. Solver setup and an individual rollout step can overrun the budget
-slightly. Only worlds where all candidates finish contribute to the comparison;
-unfinished and unattempted worlds are reported. Ties retain the baseline; no
-complete comparisons means a baseline fallback. The response includes `decision`
+aims for 64 shared worlds within a one-second soft budget, including candidate
+generation. This is not a hard deadline: solver setup, solver internals and an individual
+rollout step can overrun it. Interactive solves disable MILP presolve after dense
+tables reproduced multi-second time-limit overruns; the latency fixture and
+observed maximums are recorded in the benchmark report. Only worlds where all candidates finish contribute to the comparison;
+unfinished and unattempted worlds are reported. Ties retain the baseline. Moving away from it requires at least eight completed
+comparisons and an estimated paired advantage exceeding both three percentage
+points and one paired standard error. This is a conservative search heuristic,
+not a formal significance test after selecting among candidates. Otherwise the
+search retains the baseline. The response includes `decision`
 metadata with the policy, candidate count, completed worlds, elapsed time and
 selected probabilities when available.
 
-Rollouts use the lightweight rack-meld/table-extension policy, not recursive
+Rollouts use cached rack plans and local single-tile rearrangements, not recursive
 strategic search or full MILP rearrangements. This approximation, the bounded
 candidate set, limited samples and selection bias all limit strength. Spectator
 badges continue to use known racks and shuffled draws; they are distinct from the

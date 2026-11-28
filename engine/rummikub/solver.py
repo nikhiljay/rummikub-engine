@@ -14,7 +14,7 @@ def catalog():
     return [(meld, Counter(meld), score) for meld, score in patterns().items()]
 
 
-def choose(s, time_limit=2.0, tile_weights=None):
+def choose(s, time_limit=2.0, tile_weights=None, *, presolve=True):
     base = Counter(t for m in s.table for t in m) if s.opened[s.turn] else Counter()
     available = base + Counter(s.racks[s.turn])
     options = [(m, c, v) for m, c, v in catalog() if not c - available]
@@ -39,7 +39,11 @@ def choose(s, time_limit=2.0, tile_weights=None):
         integrality=np.ones(len(options)),
         bounds=Bounds(0, np.inf),
         constraints=constraints,
-        options={"time_limit": max(0.001, time_limit), "mip_rel_gap": 0.0},
+        options={
+            "time_limit": max(0.001, time_limit),
+            "mip_rel_gap": 0.0,
+            "presolve": presolve,
+        },
     )
     if result.status == 2:
         return None, "optimal"

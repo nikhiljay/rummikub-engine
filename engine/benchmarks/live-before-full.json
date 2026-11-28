@@ -1,0 +1,95 @@
+[
+  {
+    "seed": 1,
+    "step": {
+      "round_trip_seconds": 3.7489282499882393,
+      "result": {
+        "policy": "sampled win probability",
+        "completed": 24,
+        "censored": 0,
+        "unattempted": 0,
+        "candidates": 2,
+        "probabilities": [
+          0.20833333333333334,
+          0.2708333333333333,
+          0.3541666666666667,
+          0.16666666666666666
+        ],
+        "elapsed": 3.5121463599998606,
+        "label": "Uniform hidden racks and draws; shared sampled worlds; restricted greedy rollouts. Bounded candidate search, not proven optimal or calibrated."
+      }
+    },
+    "probabilities": {
+      "round_trip_seconds": 4.732379916997161,
+      "result": {
+        "revision": 0,
+        "probabilities": [
+          0.296875,
+          0.171875,
+          0.21875,
+          0.3125
+        ],
+        "completed": 64,
+        "censored": 0,
+        "samples": 64,
+        "label": "Simulated win chance: visible racks, shuffled future draws, greedy rack melds and table extensions (no rearrangement). Conditional on completed games; ties split equally. Not calibrated."
+      }
+    }
+  },
+  {
+    "seed": 1000,
+    "step": {
+      "round_trip_seconds": 0.384011082991492,
+      "result": {
+        "policy": "only candidate",
+        "completed": 0,
+        "candidates": 1,
+        "elapsed": 0.16039816499983317
+      }
+    },
+    "probabilities": {
+      "round_trip_seconds": 4.4674352500005625,
+      "result": {
+        "revision": 0,
+        "probabilities": [
+          0.296875,
+          0.2265625,
+          0.2265625,
+          0.25
+        ],
+        "completed": 64,
+        "censored": 0,
+        "samples": 64,
+        "label": "Simulated win chance: visible racks, shuffled future draws, greedy rack melds and table extensions (no rearrangement). Conditional on completed games; ties split equally. Not calibrated."
+      }
+    }
+  },
+  {
+    "seed": 42,
+    "step": {
+      "round_trip_seconds": 0.43955154198920354,
+      "result": {
+        "policy": "only candidate",
+        "completed": 0,
+        "candidates": 1,
+        "elapsed": 0.171414268000035
+      }
+    },
+    "probabilities": {
+      "round_trip_seconds": 4.400730749999639,
+      "result": {
+        "revision": 0,
+        "probabilities": [
+          0.2265625,
+          0.15625,
+          0.1484375,
+          0.46875
+        ],
+        "completed": 64,
+        "censored": 0,
+        "samples": 64,
+        "label": "Simulated win chance: visible racks, shuffled future draws, greedy rack melds and table extensions (no rearrangement). Conditional on completed games; ties split equally. Not calibrated."
+      }
+    }
+  }
+]

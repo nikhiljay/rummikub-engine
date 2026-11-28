@@ -168,3 +168,48 @@ def test_candidates_include_holding_back_a_rack_meld():
     sizes = {sum(map(len, move)) for move in moves if move is not None}
     assert 3 in sizes and 6 in sizes
     assert all(valid_move(state, move) for move in moves)
+
+
+@pytest.mark.parametrize("gain,error,changes", [(0.05, 0.1, False), (0.3, 0.08, True)])
+def test_search_requires_paired_evidence_to_abandon_baseline(
+    monkeypatch, gain, error, changes
+):
+    from rummikub import search
+
+    rack = (0, 9, 10, 11, 12)
+    opponent = (1,)
+    state = State(
+        (rack, opponent),
+        tuple((Counter(DECK) - Counter(rack + opponent)).elements()),
+        opened=(True, True),
+    )
+    baseline, alternative = ((9, 10, 11),), ((10, 11, 12),)
+    monkeypatch.setattr(
+        search, "candidates", lambda s, seed, deadline: [baseline, alternative]
+    )
+    monkeypatch.setattr(
+        search,
+        "rank_candidates",
+        lambda *args, **kwargs: dict(
+            completed=16,
+            censored=0,
+            unattempted=0,
+            candidates=[
+                dict(
+                    move=alternative,
+                    probabilities=[0.4 + gain, 0.6 - gain],
+                    gain=gain,
+                    gain_standard_error=error,
+                ),
+                dict(
+                    move=baseline,
+                    probabilities=[0.4, 0.6],
+                    gain=0,
+                    gain_standard_error=0,
+                ),
+            ],
+        ),
+    )
+    move, info = choose_strategic(state)
+    assert move == (alternative if changes else baseline)
+    assert info["evidence_threshold_met"] == changes
