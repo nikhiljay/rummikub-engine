@@ -192,16 +192,6 @@ export default function Home() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {finished && (
-        <Alert>
-          <AlertTitle>
-            {game.winners.length === 1
-              ? `Player ${game.winners[0] + 1} wins`
-              : `Tie: players ${game.winners.map((i) => i + 1).join(", ")}`}
-          </AlertTitle>
-          <AlertDescription>Start a new game to deal again.</AlertDescription>
-        </Alert>
-      )}
       <Card>
         <CardHeader>
           <CardTitle>Table</CardTitle>

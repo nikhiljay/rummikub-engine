@@ -59,7 +59,9 @@ test("table growth does not fly untouched opponent tiles; resize restores visibi
         els.every((el) => getComputedStyle(el).visibility === "visible"),
       ),
   ).toBe(true);
-  await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
+  await expect(
+    page.locator('[data-rack="0"]').getByText("Winner", { exact: true }),
+  ).toBeVisible();
 });
 test("pause freezes current flight and resume completes it", async ({ page }) => {
   await setup(page);
@@ -78,10 +80,14 @@ test("pause freezes current flight and resume completes it", async ({ page }) =>
   const before = await flight.evaluate((el) => getComputedStyle(el).transform);
   await page.waitForTimeout(350);
   expect(await flight.evaluate((el) => getComputedStyle(el).transform)).toBe(before);
-  await expect(page.getByText("Player 1 wins", { exact: true })).toHaveCount(0);
+  await expect(
+    page.locator('[data-rack="0"]').getByText("Winner", { exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(page.locator(".flying-tile")).toHaveCount(0, { timeout: 15000 });
-  await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
+  await expect(
+    page.locator('[data-rack="0"]').getByText("Winner", { exact: true }),
+  ).toBeVisible();
 });
 test("reduced motion creates no overlays and scrolling cleans active flight", async ({
   page,
@@ -89,7 +95,9 @@ test("reduced motion creates no overlays and scrolling cleans active flight", as
   await setup(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: "Step", exact: true }).click();
-  await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
+  await expect(
+    page.locator('[data-rack="0"]').getByText("Winner", { exact: true }),
+  ).toBeVisible();
   await expect(page.locator(".flying-tile")).toHaveCount(0);
   await expect(page.locator(".move-cue")).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -389,7 +397,9 @@ for (const { width, swap } of [
       expect(result.parkedFrames).toBeGreaterThan(0);
     }
     expect(result.elapsed).toBeLessThan(20000);
-    await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
+    await expect(
+      page.locator('[data-rack="0"]').getByText("Winner", { exact: true }),
+    ).toBeVisible();
     await expect(page.locator(".flying-tile")).toHaveCount(0);
     await expect(page.locator(".move-cue")).toHaveCount(0);
     await expect(page.locator(".meld-motion [data-tile-key]")).toHaveCount(11);
