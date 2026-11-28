@@ -13,7 +13,7 @@ uv run pytest
 uv run uvicorn rummikub.api:app --reload
 ```
 
-API docs: http://localhost:8000/docs. Simulation uses a time-limited MILP greedy policy, not optimal game strategy. Five to eight players use two tile sets.
+API docs: http://localhost:8000/docs. Bots compare legal candidate moves using sampled win chances within a time budget; play is not proven optimal. Five to eight players use two tile sets.
 
 For the frontend, run `cd web && npm ci && npm run dev` in a second terminal, then open http://localhost:3000.
 

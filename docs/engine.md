@@ -19,7 +19,7 @@ Estimates are simulated, not calibrated human win probabilities. They assume uni
 
 [DP research](https://arxiv.org/abs/1604.07553) offers a rank-based alternative. [RummySolver](https://github.com/vxirau/RummySolver) is another integration candidate. Neither has been installed or runtime-benchmarked here. The current independent exhaustive implementation is the correctness oracle for future acceleration.
 
-Large real-game tables can be intractable with this reference generator. Do not expose this synchronous API publicly: it has no execution deadline, authentication, or job queue. Full-game speed/win-rate/calibration benchmarks, MILP adapter, independent solver cross-checks, and Next.js bar chart remain unfinished. Before claiming a strategic gain, run paired seeded deals with seat rotation, held-out outcome calibration (Brier score/reliability bins), runtime distributions, and confidence intervals against both greedy policies. Keep fitting and evaluation seeds separate.
+Large real-game tables can be intractable with the legacy `/analyze` reference generator. Do not expose that synchronous API publicly: it has no execution deadline, authentication, or job queue. A small paired speed/win-rate smoke benchmark is available below; statistically powered strength/calibration benchmarks, independent solver cross-checks, and a Next.js bar chart remain unfinished. Before claiming a strategic gain, run paired seeded deals with seat rotation, held-out outcome calibration (Brier score/reliability bins), runtime distributions, and confidence intervals against both greedy policies. Keep fitting and evaluation seeds separate.
 
 Future layers: bounded solver workers; history-conditioned beliefs; information-set MCTS; self-play networks. Camera recognition should emit the same structured position with confidence and require human correction before analysis.
 
@@ -27,9 +27,9 @@ Future layers: bounded solver workers; history-conditioned beliefs; information-
 
 `POST /games` accepts `players` (2–8) and `seed`. `POST /games/{id}/step` accepts the current `revision` to prevent duplicate turns. Clients carry signed snapshots that expire after 24 hours. A capped local cache supports older local clients; production does not depend on it. The simulation viewer is `/`; the earlier four-player analysis screen remains at `/analyze`.
 
-2–4 players use 106 tiles; 5–8 use 212. Everyone receives 14. The declared variant permits at most two jokers in a meld. Turns and blocked-game termination adapt to player count. A SciPy/HiGHS MILP maximizes tile count with a two-second solve budget. Every table tile must stay on the table; opening plays meet 30 rack-only points. A feasible time-limited result is explicitly labeled, and missing incumbents draw. This optimizes immediate tile count, not probability of winning. All racks are shown to the spectator, but the policy only receives its own rack and table as solver inputs.
+2–4 players use 106 tiles; 5–8 use 212. Everyone receives 14. The declared variant permits at most two jokers in a meld. Turns and blocked-game termination adapt to player count. A SciPy/HiGHS MILP generates legal candidate plans. The interactive policy ranks them by sampled win chance, as described below. Every table tile stays on the table; opening plays meet 30 rack-only points. All racks are shown to the spectator, but the search samples hidden tiles using only its own rack, table, public rack counts and opening flags.
 
-The simulation has no user accounts or saved-game database. Signed snapshots allow safe stateless replay; reusing a snapshot forks the simulation. Strategic whole-game play and calibrated probabilities remain future work.
+The simulation has no user accounts or saved-game database. Signed snapshots allow safe stateless replay; reusing a snapshot forks the simulation. Calibrated probabilities and stronger search remain future work.
 
 ## Vercel
 
@@ -50,3 +50,44 @@ spectator estimates, not the hidden-rack candidate analysis at `/analyze`.
 The viewer loads estimates independently of playback and caches them per game and
 turn. Estimates finish in the background even while turns advance. The latest available
 percentage stays visible during updates; its source turn is shown in the tooltip.
+
+
+### Bounded strategic move selection
+
+The live `/games/{id}/step` route now uses `search.choose_strategic`, rather than
+selecting the move that plays the most tiles. Its candidate set includes the
+MILP tile-count baseline, holding back rack-only melds, a fast greedy move,
+voluntary draw/pass, and MILP
+variants prioritizing tile points, retaining jokers, and seeded tile weights.
+Layouts are deduplicated and independently checked for legality. This is a
+bounded set, not exhaustive enumeration or proof of optimal play.
+
+Every candidate is evaluated on the same uniform hidden-rack/draw-pile samples.
+The search never reads opponents' tile identities or the actual draw order to
+form its beliefs. It supports 2–8 players, both deck sizes, opening flags, turn
+order and blocked-game passes. Immediate wins bypass simulation. Otherwise it
+aims for 24 shared worlds within a four-second soft budget, including candidate
+generation. Solver setup and an individual rollout step can overrun the budget
+slightly. Only worlds where all candidates finish contribute to the comparison;
+unfinished and unattempted worlds are reported. Ties retain the baseline; no
+complete comparisons means a baseline fallback. The response includes `decision`
+metadata with the policy, candidate count, completed worlds, elapsed time and
+selected probabilities when available.
+
+Rollouts use the lightweight rack-meld/table-extension policy, not recursive
+strategic search or full MILP rearrangements. This approximation, the bounded
+candidate set, limited samples and selection bias all limit strength. Spectator
+badges continue to use known racks and shuffled draws; they are distinct from the
+acting player's hidden-information decision estimates.
+
+Run `uv run python -m benchmarks.strategic` from `engine/` for paired seeded games
+with seat rotation against the MILP greedy baseline. The checked-in two- and four-player smoke results report speed, win credit and
+a diagnostic selected-forecast Brier score. A tiny
+smoke run does not establish stronger play or calibration; larger held-out runs
+are needed before those claims.
+
+Initial smoke results (2026-11-27, 24 worlds, four-second budget): two-player
+strategic win credit was 3/4 versus 2/4 for greedy; four-player win credit was
+1/4 for both. Mean strategic decision time was 0.54s and 0.39s respectively on
+the local machine. These are only two deals and one deal with seat rotation,
+not independent large samples, and do not establish a statistically reliable gain.

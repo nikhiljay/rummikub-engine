@@ -5,13 +5,16 @@ from .game import State, rollout, step
 from .rules import DECK, legal_moves
 
 
-def sample_worlds(table, rack, counts, opened, turn, pile_count, samples, seed):
+def sample_worlds(
+    table, rack, counts, opened, turn, pile_count, samples, seed, *, sets=1, passes=0
+):
+    deck = DECK * sets
     known = Counter(rack) + Counter(t for m in table for t in m)
-    if known - Counter(DECK):
+    if known - Counter(deck):
         raise ValueError("Tile multiplicity exceeds deck")
-    unseen = list((Counter(DECK) - known).elements())
+    unseen = list((Counter(deck) - known).elements())
     if counts[turn] != len(rack) or sum(counts) - len(rack) + pile_count != len(unseen):
-        raise ValueError("Tile counts must account for all 106 tiles")
+        raise ValueError(f"Tile counts must account for all {len(deck)} tiles")
     rng = Random(seed)
     worlds = []
     for _ in range(samples):
@@ -26,7 +29,12 @@ def sample_worlds(table, rack, counts, opened, turn, pile_count, samples, seed):
                 offset += n
         worlds.append(
             State(
-                tuple(racks), tuple(unseen[offset:]), tuple(table), tuple(opened), turn
+                tuple(racks),
+                tuple(unseen[offset:]),
+                tuple(table),
+                tuple(opened),
+                turn,
+                passes,
             )
         )
     return worlds
@@ -42,7 +50,7 @@ def evaluate(worlds, limit=500):
         outcomes = [rollout(step(w, move, False), limit) for w in worlds]
         complete = [o for o in outcomes if o is not None]
         probabilities = (
-            [sum(o[i] for o in complete) / len(complete) for i in range(4)]
+            [sum(o[i] for o in complete) / len(complete) for i in range(len(s.racks))]
             if complete
             else None
         )

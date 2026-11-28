@@ -1,0 +1,95 @@
+{
+  "config": {
+    "seeds": 2,
+    "players": 2,
+    "samples": 24,
+    "seconds": 4.0
+  },
+  "pairs": 4,
+  "censored_games": 0,
+  "greedy_win_credit": 0.5,
+  "strategic_win_credit": 0.75,
+  "mean_decision_seconds": 0.5375823315636288,
+  "max_decision_seconds": 3.0030326659907587,
+  "changed_decisions": 30,
+  "selected_forecast_brier": 0.3196614583333333,
+  "forecast_count": 4,
+  "example": {
+    "seed": 1000,
+    "seat": 0,
+    "turn": 4,
+    "rack": [
+      3,
+      13,
+      15,
+      19,
+      21,
+      23,
+      26,
+      32,
+      33,
+      34,
+      38,
+      40,
+      42,
+      46,
+      47,
+      48
+    ],
+    "table": [],
+    "greedy": [
+      [
+        32,
+        33,
+        34
+      ],
+      [
+        46,
+        47,
+        48
+      ]
+    ],
+    "strategic": null,
+    "decision": {
+      "policy": "sampled win probability",
+      "completed": 24,
+      "censored": 0,
+      "unattempted": 0,
+      "candidates": 2,
+      "probabilities": [
+        0.4791666666666667,
+        0.5208333333333334
+      ],
+      "elapsed": 1.0451785419718362,
+      "label": "Uniform hidden racks and draws; shared sampled worlds; restricted greedy rollouts. Bounded candidate search, not proven optimal or calibrated."
+    }
+  },
+  "records": [
+    {
+      "seed": 1000,
+      "seat": 0,
+      "greedy": 1.0,
+      "strategic": 1.0
+    },
+    {
+      "seed": 1000,
+      "seat": 1,
+      "greedy": 0,
+      "strategic": 1.0
+    },
+    {
+      "seed": 1001,
+      "seat": 0,
+      "greedy": 1.0,
+      "strategic": 0
+    },
+    {
+      "seed": 1001,
+      "seat": 1,
+      "greedy": 0,
+      "strategic": 1.0
+    }
+  ],
+  "elapsed": 83.45166775002144,
+  "note": "Small paired smoke benchmark, not evidence of strength or calibrated probabilities. Selected forecasts use simplified rollouts and differ from the live opponent policy."
+}

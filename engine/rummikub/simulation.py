@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from .game import deal, step, winners
 from .probability import estimate
 from .rules import display_meld
-from .solver import choose
+from .search import choose_strategic
 from .tokens import decode, encode
 
 router = APIRouter(prefix="/games")
@@ -42,7 +42,7 @@ def snapshot(id, record):
         winners=winners(state),
         action=action,
         sets=2 if len(state.racks) > 4 else 1,
-        policy="Maximize tiles this turn (MILP); not optimal whole-game play",
+        policy="Maximize sampled win chance over bounded candidate moves; not proven optimal",
     )
 
 
@@ -71,27 +71,30 @@ def advance(id: str, request: Advance):
             if id not in _sessions:
                 raise HTTPException(404, "Game expired. Start a new game.")
             record = _sessions[id]
-        state, revision, _ = record
-        if request.revision != revision:
+    state, revision, record_before_action = record
+    if request.revision != revision:
+        raise HTTPException(409, "Game has already advanced. Start a new game.")
+    if winners(state):
+        return snapshot(id, record)
+    move, decision = choose_strategic(state, seed=revision)
+    after = step(state, move, False)
+    count = len(state.racks[state.turn]) - len(after.racks[state.turn])
+    action = f"Player {state.turn + 1}: " + (
+        f"played {count} tiles" if move else "drew a tile" if state.pile else "passed"
+    )
+    label = decision["policy"]
+    record = (after, revision + 1, action + f" · {label}")
+    with _lock:
+        if not request.token and _sessions.get(id) != (
+            state,
+            revision,
+            record_before_action,
+        ):
             raise HTTPException(409, "Game has already advanced. Start a new game.")
-        if winners(state):
-            return snapshot(id, record)
-        move, status = choose(state)
-        after = step(state, move, False)
-        count = len(state.racks[state.turn]) - len(after.racks[state.turn])
-        action = f"Player {state.turn + 1}: " + (
-            f"played {count} tiles"
-            if move
-            else "drew a tile"
-            if state.pile
-            else "passed"
-        )
-        label = "best immediate tile count" if status == "optimal" else status
-        record = (after, revision + 1, action + f" · {label}")
         if len(_sessions) >= 64:
             _sessions.pop(next(iter(_sessions)))
         _sessions[id] = record
-        return snapshot(id, record)
+    return dict(**snapshot(id, record), decision=decision)
 
 
 @router.post("/{id}/probabilities")
