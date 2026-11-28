@@ -71,6 +71,10 @@ test("pause freezes current flight and resume completes it", async ({ page }) =>
     .toBeGreaterThan(0);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   const flight = page.locator(".flying-tile[data-flight=active]").first();
+  // WAAPI commits a pending pause on the next rendering frame.
+  await flight.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((animation) => animation.ready));
+  });
   const before = await flight.evaluate((el) => getComputedStyle(el).transform);
   await page.waitForTimeout(350);
   expect(await flight.evaluate((el) => getComputedStyle(el).transform)).toBe(before);
@@ -260,6 +264,8 @@ for (const { width, swap } of [
     const result = await page.evaluate(async () => {
       let collisions = 0;
       let outsideRack = 0;
+      let clippedDestinations = 0;
+      let outlinedFrames = 0;
       let frames = 0;
       const start = performance.now();
       while (
@@ -295,14 +301,51 @@ for (const { width, swap } of [
           const rect = tile.getBoundingClientRect();
           if (rect.top < rack.top || rect.bottom > rack.bottom + 1) outsideRack++;
         }
+        const cue = document.querySelector<HTMLElement>('.move-cue[data-phase="tiles"]');
+        if (cue && document.querySelector('.meld-motion[data-motion-active="true"]')) {
+          const border = cue.getBoundingClientRect();
+          for (const tile of document.querySelectorAll<HTMLElement>(
+            '.flying-tile[data-flight="active"]',
+          )) {
+            const effect = tile.getAnimations()[0]?.effect as KeyframeEffect | undefined;
+            const last = effect?.getKeyframes().at(-1);
+            if (!last) continue;
+            const transform = new DOMMatrix(String(last.transform));
+            const left = parseFloat(tile.style.left) + transform.m41;
+            const top = parseFloat(tile.style.top) + transform.m42;
+            const rect = tile.getBoundingClientRect();
+            if (
+              left < border.left + 1.5 ||
+              top < border.top + 1.5 ||
+              left + rect.width > border.right - 1.5 ||
+              top + rect.height > border.bottom - 1.5
+            )
+              clippedDestinations++;
+            if (
+              Number(getComputedStyle(cue).zIndex) >=
+              Number(getComputedStyle(tile).zIndex)
+            )
+              clippedDestinations++;
+            outlinedFrames++;
+          }
+        }
         frames++;
         await new Promise(requestAnimationFrame);
       }
-      return { collisions, outsideRack, frames, elapsed: performance.now() - start };
+      return {
+        collisions,
+        outsideRack,
+        clippedDestinations,
+        outlinedFrames,
+        frames,
+        elapsed: performance.now() - start,
+      };
     });
     expect(result.frames).toBeGreaterThan(5);
     expect(result.collisions).toBe(0);
     expect(result.outsideRack).toBe(0);
+    expect(result.clippedDestinations).toBe(0);
+    expect(result.outlinedFrames).toBeGreaterThan(5);
     expect(result.elapsed).toBeLessThan(20000);
     await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
     await expect(page.locator(".flying-tile")).toHaveCount(0);

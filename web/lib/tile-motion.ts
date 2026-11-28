@@ -108,7 +108,8 @@ function createMoveCue(register: (animation: Animation) => Animation) {
   Object.assign(outline.style, {
     position: "fixed",
     pointerEvents: "none",
-    zIndex: "52",
+    zIndex: "49",
+    boxSizing: "border-box",
     border: "2px solid var(--color-playing)",
     borderRadius: "8px",
   });
@@ -116,14 +117,15 @@ function createMoveCue(register: (animation: Animation) => Animation) {
   let previous: { left: number; top: number; width: number; height: number } | undefined;
   const frame = (
     rects: { left: number; top: number; width: number; height: number }[],
+    padding = 6,
   ) => {
-    const left = Math.min(...rects.map((r) => r.left)) - 5;
-    const top = Math.min(...rects.map((r) => r.top)) - 5;
+    const left = Math.min(...rects.map((r) => r.left)) - padding;
+    const top = Math.min(...rects.map((r) => r.top)) - padding;
     return {
       left,
       top,
-      width: Math.max(...rects.map((r) => r.left + r.width)) + 5 - left,
-      height: Math.max(...rects.map((r) => r.top + r.height)) + 5 - top,
+      width: Math.max(...rects.map((r) => r.left + r.width)) + padding - left,
+      height: Math.max(...rects.map((r) => r.top + r.height)) + padding - top,
     };
   };
   const styles = (r: NonNullable<typeof previous>) => ({
@@ -137,14 +139,15 @@ function createMoveCue(register: (animation: Animation) => Animation) {
       destination: Parameters<typeof frame>[0],
       source: DOMRect[],
       target?: Element | null,
+      padding = 6,
     ) {
       if (target) {
         marked.add(target);
         target.setAttribute("data-motion-guided", "true");
         target.setAttribute("data-motion-active", "true");
       }
-      const next = frame(destination);
-      const from = previous ?? frame(source);
+      const next = frame(destination, padding);
+      const from = previous ?? frame(source, padding);
       if (!outline.isConnected) document.body.append(outline);
       outline.dataset.phase = "cue";
       Object.assign(outline.style, styles(next));
@@ -285,7 +288,9 @@ export async function animateTiles(
       const [target, batch] = batches[groupIndex];
       if (target.matches(".meld-motion")) {
         await cue.move(
-          [target.getBoundingClientRect()],
+          Array.from(target.querySelectorAll<HTMLElement>("[data-tile-key]")).map(
+            (tile) => tile.getBoundingClientRect(),
+          ),
           batch.map(({ clone }) => clone.getBoundingClientRect()),
           target,
         );
@@ -458,10 +463,22 @@ async function animateReorganization(
       if (cancelled) return;
       const target = parking ? null : batch[0].group;
       if (target || parking) {
+        const members = target ? pieces.filter((p) => p.group === target) : [];
+        const assembled =
+          members.length > 0 &&
+          members.every(
+            (p) =>
+              batch.includes(p) ||
+              (Math.abs(p.current.left - p.target.left) < 1 &&
+                Math.abs(p.current.top - p.target.top) < 1),
+          );
+        // Until the meld is assembled, preview only the destinations being
+        // filled now. A full future meld can still contain unrelated old tiles.
         await cue.move(
-          target ? [target.getBoundingClientRect()] : destinations,
+          assembled ? members.map((p) => p.target) : destinations,
           batch.map((p) => p.clone.getBoundingClientRect()),
           target,
+          assembled || parking ? 6 : 2,
         );
         if (cancelled) return;
       }

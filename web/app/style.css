@@ -132,6 +132,8 @@
   }
 }
 .game-tile {
+  position: relative;
+  z-index: 50;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
