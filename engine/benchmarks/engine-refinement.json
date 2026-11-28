@@ -1,0 +1,388 @@
+{
+  "runs": [
+    {
+      "seed": 1,
+      "elapsed": 4.345341541978996,
+      "requests": [
+        {
+          "seconds": 0.23933045798912644,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.001038165995851,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0358654169831425,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 0.06910500000230968,
+          "completed": 8,
+          "stage": "engine"
+        }
+      ],
+      "result": {
+        "probabilities": [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "completed": 8,
+        "censored": 0,
+        "stage": "engine",
+        "pending": false,
+        "engine_completed": 8,
+        "engine_target": 8,
+        "label": "Engine-play estimate: visible racks, sampled future draws, all players use the live engine policy. Limited samples; not perfect play or calibrated odds."
+      }
+    },
+    {
+      "seed": 42,
+      "elapsed": 65.25204662495526,
+      "requests": [
+        {
+          "seconds": 0.23072379198856652,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.039971416001208,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.526323250029236,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.00052191701252,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0924521250417456,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0918669999809936,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0003492499818094,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.039808041998185,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.000418457959313,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.7650367920286953,
+          "completed": 2,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.1024477499886416,
+          "completed": 2,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0008696660515852,
+          "completed": 2,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.1193161659757607,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.1067185000283644,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0553809580160305,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.077308791980613,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.1196388330427,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.9365752080339007,
+          "completed": 4,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.5032254999969155,
+          "completed": 4,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.1351582090137526,
+          "completed": 4,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.4212607499794103,
+          "completed": 4,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.240998124994803,
+          "completed": 4,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.6769020829815418,
+          "completed": 4,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.5970114580122754,
+          "completed": 4,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.925612499995623,
+          "completed": 5,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.042776499991305,
+          "completed": 5,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0004044589586556,
+          "completed": 5,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0006096659926698,
+          "completed": 5,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.000681000004988,
+          "completed": 5,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.4016642500064336,
+          "completed": 5,
+          "stage": "preliminary"
+        }
+      ],
+      "result": {
+        "probabilities": [
+          0.25,
+          0.4375,
+          0.125,
+          0.1875
+        ],
+        "completed": 16,
+        "censored": 0,
+        "stage": "preliminary",
+        "pending": true,
+        "engine_completed": 5,
+        "engine_target": 8,
+        "label": "Preliminary estimate from simplified rollouts. Refining with the live engine policy."
+      }
+    },
+    {
+      "seed": 1000,
+      "elapsed": 63.289927374979015,
+      "requests": [
+        {
+          "seconds": 0.22198600001865998,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.3945475409855135,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.472795916022733,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.3361504589556716,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0218076249584556,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.000799166969955,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.218340417020954,
+          "completed": 0,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.040238749992568,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0870908749639057,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.1002545410301536,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0005191250238568,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0433862089994363,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.192258499970194,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.45595912495628,
+          "completed": 1,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.4956207500072196,
+          "completed": 2,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0939582499559037,
+          "completed": 2,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0006837910041213,
+          "completed": 2,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0011765839881264,
+          "completed": 2,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0005634169792756,
+          "completed": 2,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.000753874948714,
+          "completed": 2,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0700218330021016,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.05821179097984,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.2652815000037663,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0768344159587286,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.00979974999791,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.0037324999575503,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.335832082957495,
+          "completed": 3,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.6268015000387095,
+          "completed": 4,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.1742899999953806,
+          "completed": 4,
+          "stage": "preliminary"
+        },
+        {
+          "seconds": 2.490216249949299,
+          "completed": 4,
+          "stage": "preliminary"
+        }
+      ],
+      "result": {
+        "probabilities": [
+          0.4375,
+          0.25,
+          0.125,
+          0.1875
+        ],
+        "completed": 16,
+        "censored": 0,
+        "stage": "preliminary",
+        "pending": true,
+        "engine_completed": 4,
+        "engine_target": 8,
+        "label": "Preliminary estimate from simplified rollouts. Refining with the live engine policy."
+      }
+    }
+  ],
+  "note": "Local four-player probe, max 30 requests per position. Policy cache cleared per seed; lower-level solver/rollout caches may be warm. No network or browser polling delay included. Incomplete jobs are retained, not treated as completed forecasts."
+}

@@ -7,10 +7,10 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from .evaluation import forecast
 from .game import deal, step, winners
-from .probability import estimate
+from .policy import engine_move
 from .rules import display_meld
-from .search import choose_strategic
 from .tokens import decode, encode
 
 router = APIRouter(prefix="/games")
@@ -26,6 +26,10 @@ class NewGame(BaseModel):
 class Advance(BaseModel):
     revision: int = Field(ge=0)
     token: str | None = Field(default=None, max_length=16000)
+
+
+class EvaluationRequest(Advance):
+    cursor: str | None = Field(default=None, max_length=256000)
 
 
 def snapshot(id, record):
@@ -76,7 +80,7 @@ def advance(id: str, request: Advance):
         raise HTTPException(409, "Game has already advanced. Start a new game.")
     if winners(state):
         return snapshot(id, record)
-    move, decision = choose_strategic(state, seed=revision)
+    move, decision = engine_move(state)
     after = step(state, move, False)
     count = len(state.racks[state.turn]) - len(after.racks[state.turn])
     action = f"Player {state.turn + 1}: " + (
@@ -98,7 +102,7 @@ def advance(id: str, request: Advance):
 
 
 @router.post("/{id}/probabilities")
-def probabilities(id: str, request: Advance):
+def probabilities(id: str, request: EvaluationRequest):
     if not request.token:
         raise HTTPException(422, "Game snapshot required")
     try:
@@ -107,6 +111,10 @@ def probabilities(id: str, request: Advance):
         raise HTTPException(422, str(e)) from e
     if revision != request.revision:
         raise HTTPException(409, "Snapshot revision mismatch")
-    return dict(
-        revision=revision, **estimate(state, samples=32, seed=revision, seconds=1.0)
-    )
+    try:
+        result = forecast(
+            state, binding=f"{id}:{revision}", cursor=request.cursor, preview_first=True
+        )
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return dict(revision=revision, **result)

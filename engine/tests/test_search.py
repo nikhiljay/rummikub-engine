@@ -147,17 +147,17 @@ def test_interactive_api_calls_strategic_policy(monkeypatch):
 
     called = []
 
-    def policy(state, seed):
-        called.append((len(state.racks), seed))
+    def policy(state):
+        called.append(len(state.racks))
         return None, {"policy": "sampled win probability", "completed": 12}
 
-    monkeypatch.setattr(simulation, "choose_strategic", policy)
+    monkeypatch.setattr(simulation, "engine_move", policy)
     client = TestClient(app)
     game = client.post("/games", json={"players": 8, "seed": 7}).json()
     after = client.post(
         f"/games/{game['id']}/step", json={"revision": 0, "token": game["token"]}
     ).json()
-    assert called == [(8, 0)]
+    assert called == [8]
     assert after["decision"]["completed"] == 12
     assert after["revision"] == 1
 

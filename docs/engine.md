@@ -39,19 +39,45 @@ The personal Vercel project is `rummikub-engine`, connected to `nikhiljay/rummik
 
 ### Spectator win estimates
 
-`POST /games/{id}/probabilities` accepts the signed snapshot and revision. It runs
-up to 32 simulations within a one-second soft budget, with all visible racks fixed
-and the remaining draw order shuffled.
-The rollout policy forms rack melds, extends table melds, splits runs to reuse
-a tile, and replaces/replays table jokers. It does not exhaustively reorganize
-the whole table like the MILP player. Estimates are
-uncalibrated, conditional on completed rollouts, and split tied wins equally.
-Unfinished rollouts are reported separately, never counted as losses. These are
-spectator estimates, not the hidden-rack candidate analysis at `/analyze`.
+`POST /games/{id}/probabilities` accepts the signed snapshot, revision, and an
+optional signed evaluation `cursor`. A first request returns a quick preliminary
+estimate from up to 16 simplified rollouts within a 0.5-second soft budget.
+Subsequent requests resume eight full games using `policy.engine_move`, the same
+policy used by live players. Each continuation has a two-second soft budget;
+an individual search can overrun it. A position can require many requests.
 
-The viewer loads estimates independently of playback and caches them per game and
-turn. Estimates finish in the background even while turns advance. The latest available
-percentage stays visible during updates; its source turn is shown in the tooltip.
+The response identifies `stage` (`preliminary`, `engine`, or `exact`), `pending`,
+`engine_completed`, `engine_target`, and `cursor`. The browser retains the initial
+percentage and spinner while refinement runs, then replaces it with engine-play
+results once the batch finishes with at least four completed games. Unfinished
+games at 400 turns are censored, not losses. Too few completed games leave the
+preliminary result explicitly labeled as such. Terminal results are exact.
+
+Spectator racks are known; future pile order is sampled. Each simulated player's
+policy still sees only its own rack, the public table, rack counts and opening
+flags. The inner strategic search retains its bounded, simplified rollouts: the
+outer forecast follows actual engine decisions without recursively nesting full
+engine forecasts inside each decision. This models our engine, not perfect play.
+Eight samples are coarse and uncalibrated; even 0% or 100% is not a guarantee.
+
+Policy decisions share an information-only cache and a seed derived from that
+information, rather than the revision number. Signed continuations preserve the
+common sequence of predicted non-drawing moves and outcomes across requests and
+instances. If the next actual move matches that sequence, the forecast reuses its
+sampled continuations instead of rerolling them. A draw, different move, or skipped
+history restarts evaluation from the resulting position. This also supports
+future human positions: evaluate the actual resulting state assuming engine play
+resumes, without judging a past move using a later draw.
+
+The viewer caches estimates per game/turn, resumes work in the background, and
+keeps the last available percentage visible. Tooltips identify preliminary vs
+engine-play estimates, completed samples, refinement progress, and stale turns.
+Frequent draws or rapid skipping can prevent refinement from finishing until play
+pauses. These estimates are separate from `/analyze` hidden-rack candidate scores.
+
+The process-local decision cache is an optimization, not persistent game storage.
+Cold instances may choose different equally ranked or time-limited plans; a move
+that differs from the recorded prediction invalidates that forecast continuation.
 
 
 ### Bounded strategic move selection

@@ -106,3 +106,33 @@ search against the older greedy solver configuration; `heldout-*` predates the
 presolve fix; `dev-*` records the development checks. All raw records are retained,
 including losses and latency outliers. Do not pool different versions into one
 strength claim. Future tuning should use new evaluation seeds.
+
+
+## Engine-policy refinement — 2026-11-28
+
+Spectator estimates now refine by playing the actual engine policy at every
+future turn. `engine/benchmarks/refinement.py` probes three seeded positions,
+retaining incomplete runs explicitly and recording time per continuation request.
+Run `uv run python -m benchmarks.refinement` from `engine/` for raw results in
+`engine/benchmarks/engine-refinement.json`. Each probe allows at most 30 requests;
+it is a latency check, not a strength or calibration benchmark.
+
+The live policy now derives its random seed from the player's information and
+reuses cached decisions across live play and forecasts. The earlier win-rate
+results predate that seed change and must not be presented as a fresh measurement
+of this revision. Regression tests cover expected-move consistency with shared
+draw samples, probability loss after declining an immediate win, signed resume,
+cache loss, and separation of player information from spectator knowledge.
+
+Local probe results (four players, eight engine games requested):
+
+| Seed | Compute time | Engine games completed | Finished refinement |
+|---:|---:|---:|---|
+| 1 | 4.35s | 8/8 | Yes |
+| 42 | 65.25s | 5/8 | No |
+| 1000 | 63.29s | 4/8 | No |
+
+These timings exclude network and polling delays. Incomplete cases stopped at the
+30-request benchmark cap; the UI can continue them. Full-engine forecasts can
+take over a minute, especially after draws create different continuations. The
+preliminary estimate is deliberately labeled and stays visible during refinement.

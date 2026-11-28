@@ -435,3 +435,72 @@ test("dark mode follows system preference and remembers the toggle", async ({
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);
 });
+
+test("engine estimates resume with a cursor and keep loading until refined", async ({
+  page,
+}) => {
+  const game = {
+    id: "refinement",
+    token: "demo",
+    racks: [[0], [1]],
+    table: [],
+    opened: [true, true],
+    turn: 0,
+    revision: 0,
+    pile_count: 1,
+    winners: [],
+    action: "ready",
+    sets: 1,
+  };
+  await page.route("**/api/games", (route) => route.fulfill({ json: game }));
+  let release: (() => void) | undefined;
+  let requests = 0;
+  await page.route("**/api/games/refinement/probabilities", async (route) => {
+    const body = route.request().postDataJSON();
+    requests++;
+    if (!body.cursor) {
+      await route.fulfill({
+        json: {
+          probabilities: [0.25, 0.75],
+          completed: 16,
+          censored: 0,
+          pending: true,
+          cursor: "continue",
+          stage: "preliminary",
+          engine_completed: 0,
+          engine_target: 8,
+          label: "Preliminary estimate",
+        },
+      });
+    } else {
+      expect(body.cursor).toBe("continue");
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await route.fulfill({
+        json: {
+          probabilities: [0.375, 0.625],
+          completed: 8,
+          censored: 0,
+          pending: false,
+          cursor: "finished",
+          stage: "engine",
+          label: "Engine-play estimate",
+        },
+      });
+    }
+  });
+  await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
+  await page.getByRole("button", { name: "New Game", exact: true }).click();
+  const chance = page.getByLabel("Player 1 simulated win chance", { exact: true });
+  await expect(chance).toHaveText("25% win");
+  await expect(chance).toHaveAttribute("aria-busy", "true");
+  await expect(chance).toHaveAttribute("title", /Preliminary/);
+  await expect.poll(() => !!release).toBe(true);
+  release!();
+  await expect(chance).toHaveText("38% win");
+  await expect(chance).toHaveAttribute("aria-busy", "false");
+  await expect(chance).toHaveAttribute("title", /Engine-play/);
+  await page.waitForTimeout(700);
+  expect(requests).toBe(2);
+});

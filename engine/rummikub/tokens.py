@@ -66,3 +66,25 @@ def decode(token, id):
         raise ValueError(
             "Game snapshot is invalid or expired. Start a new game."
         ) from None
+
+
+def sign_evaluation(payload):
+    data = dict(payload, kind="engine-evaluation-v1", expires=int(time.time()) + 86400)
+    body = base64.urlsafe_b64encode(
+        json.dumps(data, separators=(",", ":")).encode()
+    ).decode()
+    return body + "." + hmac.new(key(), body.encode(), hashlib.sha256).hexdigest()
+
+
+def read_evaluation(token):
+    try:
+        body, signature = token.rsplit(".", 1)
+        expected = hmac.new(key(), body.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(signature, expected):
+            raise ValueError()
+        data = json.loads(base64.urlsafe_b64decode(body))
+        if data["kind"] != "engine-evaluation-v1" or data["expires"] < time.time():
+            raise ValueError()
+        return data
+    except (ValueError, KeyError, TypeError):
+        raise ValueError("Evaluation continuation is invalid or expired") from None

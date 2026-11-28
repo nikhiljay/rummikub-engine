@@ -32,6 +32,11 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 type WinEstimate = {
+  pending?: boolean;
+  cursor?: string | null;
+  stage?: "preliminary" | "engine" | "exact";
+  engine_completed?: number;
+  engine_target?: number;
   probabilities: number[] | null;
   completed: number;
   censored: number;
@@ -225,42 +230,63 @@ export default function Home() {
   }
   const estimateKey = game ? `${game.id}:${game.revision}` : "";
   const cachedEstimate = estimates[estimateKey];
+  const previousEstimate = game
+    ? Object.entries(estimates)
+        .filter(
+          ([key, value]) =>
+            key.startsWith(`${game.id}:`) &&
+            Number(key.split(":")[1]) < game.revision &&
+            value.cursor,
+        )
+        .sort(([a], [b]) => Number(b.split(":")[1]) - Number(a.split(":")[1]))[0]?.[1]
+    : undefined;
   useEffect(() => {
-    if (!game || cachedEstimate || estimating) return;
+    if (!game || (cachedEstimate && !cachedEstimate.pending) || estimating) return;
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      estimateAbort.current = controller;
-      setEstimating(true);
-      try {
-        const response = await fetch(`/api/games/${game.id}/probabilities`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ revision: game.revision, token: game.token }),
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
-        });
-        if (!response.ok) throw new Error("Estimate unavailable");
-        const result: WinEstimate = await response.json();
-        if (!controller.signal.aborted)
-          setEstimates((saved) => ({ ...saved, [estimateKey]: result }));
-      } catch {
-        if (!controller.signal.aborted)
-          setEstimates((saved) => ({
-            ...saved,
-            [estimateKey]: {
-              probabilities: null,
-              completed: 0,
-              censored: 0,
-              label: "Simulated win chance unavailable for this turn.",
-            },
-          }));
-      } finally {
-        if (!controller.signal.aborted) setEstimating(false);
-      }
-    }, 0);
+    const timer = setTimeout(
+      async () => {
+        estimateAbort.current = controller;
+        setEstimating(true);
+        try {
+          const response = await fetch(`/api/games/${game.id}/probabilities`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              revision: game.revision,
+              token: game.token,
+              cursor: cachedEstimate?.cursor ?? previousEstimate?.cursor,
+            }),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
+          });
+          if (!response.ok) throw new Error("Estimate unavailable");
+          const result: WinEstimate = await response.json();
+          if (!controller.signal.aborted)
+            setEstimates((saved) => ({ ...saved, [estimateKey]: result }));
+        } catch {
+          if (!controller.signal.aborted)
+            setEstimates((saved) => ({
+              ...saved,
+              [estimateKey]: {
+                ...saved[estimateKey],
+                probabilities: saved[estimateKey]?.probabilities ?? null,
+                completed: saved[estimateKey]?.completed ?? 0,
+                censored: saved[estimateKey]?.censored ?? 0,
+                pending: false,
+                label: saved[estimateKey]?.probabilities
+                  ? "Preliminary estimate; engine refinement unavailable for this turn."
+                  : "Simulated win chance unavailable for this turn.",
+              },
+            }));
+        } finally {
+          if (!controller.signal.aborted) setEstimating(false);
+        }
+      },
+      cachedEstimate?.pending ? 400 : 0,
+    );
     return () => {
       clearTimeout(timer);
     };
-  }, [game, estimateKey, cachedEstimate, estimating]);
+  }, [game, estimateKey, cachedEstimate, previousEstimate, estimating]);
   const displayedGame = animating && previous ? previous : game;
   const estimateRevision = displayedGame
     ? Object.keys(estimates)
@@ -451,13 +477,15 @@ export default function Home() {
                       className="font-normal tabular-nums"
                       title={
                         winEstimate
-                          ? `${estimateRevision !== undefined && estimateRevision !== displayedGame?.revision ? `Updating; showing turn ${estimateRevision}. ` : ""}${winEstimate.label} ${winEstimate.completed} completed simulations; ${winEstimate.censored} unfinished.`
+                          ? `${estimateRevision !== undefined && estimateRevision !== displayedGame?.revision ? `Updating; showing turn ${estimateRevision}. ` : ""}${winEstimate.label} ${winEstimate.completed} completed simulations; ${winEstimate.censored} unfinished.${winEstimate.pending ? ` Engine refinement: ${winEstimate.engine_completed ?? 0}/${winEstimate.engine_target ?? 8} games complete.` : ""}`
                           : "Calculating simulated win chance…"
                       }
                       aria-label={`Player ${i + 1} simulated win chance`}
-                      aria-busy={!finished && !cachedEstimate}
+                      aria-busy={
+                        !finished && (!cachedEstimate || !!cachedEstimate.pending)
+                      }
                     >
-                      {!finished && !cachedEstimate && (
+                      {!finished && (!cachedEstimate || cachedEstimate.pending) && (
                         <Spinner
                           data-icon="inline-start"
                           aria-label="Calculating win chance"
