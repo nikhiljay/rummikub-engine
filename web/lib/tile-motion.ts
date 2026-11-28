@@ -230,7 +230,7 @@ export async function animateTiles(
               { transform: "translate(0,0) scale(1)", boxShadow: "0 1px 2px #0001" },
             ],
             {
-              duration: onTable ? 420 : 800,
+              duration: onTable ? 600 : 800,
               delay: Math.min(index * 65, 200),
               fill: "both",
               easing: "cubic-bezier(.22,.65,.25,1)",
@@ -377,15 +377,18 @@ async function animateReorganization(
         delete p.clone.dataset.waitingRack;
         p.clone.dataset.flight = "active";
         p.clone.style.zIndex = "51";
+        const onTable = p.zone === "table" || p.group !== null;
+        const transform = `translate(${destination.left - p.current.left}px,${destination.top - p.current.top}px)`;
+        // Give table moves 600ms to travel and 160ms to settle. Keeping the
+        // hold in the animation means Pause also freezes this reading beat.
         const animation = p.clone.animate(
           [
             { transform: "translate(0,0)" },
-            {
-              transform: `translate(${destination.left - p.current.left}px,${destination.top - p.current.top}px)`,
-            },
+            { transform, offset: onTable ? 600 / 760 : 1 },
+            { transform },
           ],
           {
-            duration: p.zone === "table" ? 240 : 320,
+            duration: onTable ? 760 : 320,
             easing: "ease-in-out",
             fill: "both",
           },

@@ -257,7 +257,10 @@ for (const { width, swap } of [
       let outsideRack = 0;
       let frames = 0;
       const start = performance.now();
-      while (document.querySelector(".flying-tile") && performance.now() - start < 6000) {
+      while (
+        document.querySelector(".flying-tile") &&
+        performance.now() - start < 12000
+      ) {
         const stationary = Array.from(
           document.querySelectorAll<HTMLElement>("[data-tile-key], .flying-tile"),
         )
@@ -295,7 +298,7 @@ for (const { width, swap } of [
     expect(result.frames).toBeGreaterThan(5);
     expect(result.collisions).toBe(0);
     expect(result.outsideRack).toBe(0);
-    expect(result.elapsed).toBeLessThan(6000);
+    expect(result.elapsed).toBeLessThan(12000);
     await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
     await expect(page.locator(".flying-tile")).toHaveCount(0);
     await expect(page.locator(".meld-motion [data-tile-key]")).toHaveCount(11);
