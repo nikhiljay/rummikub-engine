@@ -478,14 +478,17 @@ async function animateReorganization(
       while (control.paused && !cancelled)
         await new Promise((resolve) => setTimeout(resolve, 40));
       if (cancelled) return;
-      const target = parking ? null : batch[0].group;
+      const target = parking
+        ? null
+        : (batch.find(
+            (p) => p.group && (p.zone !== "table" || p.sourceMeld !== meld(p.el)),
+          )?.group ?? batch[0].group);
       const shifting = batch.every(
         (p) => p.zone === "table" && p.sourceMeld === meld(p.el),
       );
       if (target && !parking && !shifting) {
         const members = target ? pieces.filter((p) => p.group === target) : [];
         const assembled =
-          batch.every((p) => p.group === target) &&
           members.length > 0 &&
           members.every(
             (p) =>
@@ -496,8 +499,12 @@ async function animateReorganization(
         // Until the meld is assembled, preview only the destinations being
         // filled now. A full future meld can still contain unrelated old tiles.
         await cue.move(
-          assembled ? members.map((p) => p.target) : destinations,
-          batch.map((p) => p.clone.getBoundingClientRect()),
+          assembled
+            ? members.map((p) => p.target)
+            : destinations.filter((_, i) => batch[i].group === target),
+          batch
+            .filter((p) => p.group === target)
+            .map((p) => p.clone.getBoundingClientRect()),
           target,
           assembled ? 6 : 2,
         );
@@ -506,20 +513,26 @@ async function animateReorganization(
         // Repositioning an existing hand is housekeeping, not a new play.
         cue.hide();
       }
+      const coordinated =
+        !parking &&
+        batch.some((p) => p.zone !== "table") &&
+        batch.some((p) => p.zone === "table");
       const active = batch.map((p, i) => {
         const destination = destinations[i];
         delete p.clone.dataset.waitingRack;
         p.clone.dataset.flight = "active";
         p.clone.dataset.moveKind = parking ? "park" : "place";
+        p.clone.dataset.focus = String(p.group === target);
         p.clone.style.zIndex = "51";
         const onTable = p.zone === "table" || p.group !== null;
         const transform = `translate(${destination.left - p.current.left}px,${destination.top - p.current.top}px)`;
-        // Give table moves 900ms to travel and 180ms to settle. Keeping the
-        // hold in the animation means Pause also freezes this reading beat.
+        // Clear space slightly ahead of an arriving tile on the same timeline.
+        // The settling hold remains pausable with the rest of the movement.
+        const travel = coordinated && p.zone === "table" ? 600 : 900;
         const animation = p.clone.animate(
           [
             { transform: "translate(0,0)" },
-            { transform, offset: onTable ? 900 / 1080 : 1 },
+            { transform, offset: onTable ? travel / 1080 : 1 },
             { transform },
           ],
           {
@@ -595,6 +608,72 @@ async function animateReorganization(
         }
       }
       if (batch) {
+        // A tile can enter the space while intact neighboring melds clear it.
+        // Share one timeline, but keep the cue on the hand receiving the tile.
+        if (batch.every((p) => p.zone === "table")) {
+          const shifts = batch;
+          const arrival = [...pending].find(
+            (p) =>
+              p.zone !== "table" &&
+              p.group &&
+              shifts.some((shift) => overlaps(p.target, shift.current)),
+          );
+          if (arrival) {
+            const incoming = [...pending].filter(
+              (p) => p.zone === arrival.zone && p.group === arrival.group,
+            );
+            const combined = [...shifts, ...incoming];
+            // Continuous collision check between entering tiles and the shifts.
+            const pathsClear = (a: Piece, b: Piece) => {
+              const positionAt = (p: Piece, axis: "left" | "top", time: number) =>
+                p.current[axis] +
+                (p.target[axis] - p.current[axis]) *
+                  Math.min(1, time / (p.zone === "table" ? 600 : 900));
+              // Both animations share easing; test each linear keyframe segment.
+              return [
+                [0, 600],
+                [600, 900],
+              ].every(([from, to]) => {
+                let low = 0,
+                  high = 1;
+                for (const [position, size] of [
+                  ["left", "width"],
+                  ["top", "height"],
+                ] as const) {
+                  const start =
+                    positionAt(a, position, from) - positionAt(b, position, from);
+                  const velocity =
+                    positionAt(a, position, to) - positionAt(b, position, to) - start;
+                  const min = -a.current[size] + 1,
+                    max = b.current[size] - 1;
+                  if (Math.abs(velocity) < 0.001) {
+                    if (start <= min || start >= max) return true;
+                  } else {
+                    const t1 = (min - start) / velocity,
+                      t2 = (max - start) / velocity;
+                    low = Math.max(low, Math.min(t1, t2));
+                    high = Math.min(high, Math.max(t1, t2));
+                  }
+                }
+                return low >= high;
+              });
+            };
+            if (
+              combined.every((p) =>
+                pieces.every(
+                  (other) =>
+                    combined.includes(other) || !overlaps(p.target, other.current),
+                ),
+              ) &&
+              incoming.every((p) => shifts.every((shift) => pathsClear(p, shift))) &&
+              incoming.every((p, i) =>
+                incoming.slice(i + 1).every((other) => pathsClear(p, other)),
+              )
+            ) {
+              batch = combined;
+            }
+          }
+        }
         await move(
           batch,
           batch.map((p) => p.target),

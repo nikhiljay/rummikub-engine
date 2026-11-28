@@ -337,7 +337,7 @@ for (const { width, swap } of [
         if (cue && document.querySelector('.meld-motion[data-motion-active="true"]')) {
           const border = cue.getBoundingClientRect();
           for (const tile of document.querySelectorAll<HTMLElement>(
-            '.flying-tile[data-flight="active"]',
+            '.flying-tile[data-flight="active"][data-focus="true"]',
           )) {
             const effect = tile.getAnimations()[0]?.effect as KeyframeEffect | undefined;
             const last = effect?.getKeyframes().at(-1);
@@ -396,7 +396,7 @@ for (const { width, swap } of [
   });
 }
 
-test("neighboring melds shift together before a tile fills the opened space", async ({
+test("neighboring melds shift while the fourth tile fills the opened space", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1200, height: 900 });
@@ -440,11 +440,10 @@ test("neighboring melds shift together before a tile fills the opened space", as
     '.flying-tile[data-flight="active"]:is([data-color="Blue"], [data-color="Black"])',
   );
   await expect(shifting).toHaveCount(6);
-  await expect(page.locator(".move-cue")).toHaveCount(0);
-  await expect(page.locator('.meld-motion[data-motion-active="true"]')).toHaveCount(0);
+  await expect(page.locator('.move-cue[data-phase="tiles"]')).toHaveCount(1);
   await expect(
     page.locator('.flying-tile[data-flight="active"][aria-label="Red 4"]'),
-  ).toHaveCount(0);
+  ).toHaveCount(1);
   const transforms = await shifting.evaluateAll((tiles) =>
     tiles.map((tile) => getComputedStyle(tile).transform),
   );
@@ -507,4 +506,59 @@ test("tiles from one rack assemble together even when closing gaps", async ({ pa
     }),
   ).toBe(true);
   await expect(page.locator(".flying-tile")).toHaveCount(0, { timeout: 15000 });
+});
+
+test("a run shifts as the fourth tile approaches without crossing it", async ({
+  page,
+}) => {
+  const initial = {
+    id: "prepend",
+    token: "demo",
+    racks: [[0, 12], [11]],
+    table: [[1, 2, 3]],
+    opened: [true, true],
+    turn: 0,
+    revision: 0,
+    pile_count: 50,
+    winners: [],
+    action: "",
+    sets: 1,
+  };
+  await page.route("**/api/games", (r) => r.fulfill({ json: initial }));
+  await page.route("**/api/games/prepend/step", (r) =>
+    r.fulfill({
+      json: {
+        ...initial,
+        racks: [[12], [11]],
+        table: [[0, 1, 2, 3]],
+        turn: 1,
+        revision: 1,
+      },
+    }),
+  );
+  await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Step", exact: true }).click();
+  await expect(page.locator('.flying-tile[data-flight="active"]')).toHaveCount(4);
+  const overlaps = await page.evaluate(async () => {
+    let count = 0;
+    while (document.querySelector('.flying-tile[data-flight="active"]')) {
+      const rects = Array.from(
+        document.querySelectorAll('.flying-tile[data-flight="active"]'),
+      ).map((el) => el.getBoundingClientRect());
+      rects.forEach((a, i) =>
+        rects.slice(i + 1).forEach((b) => {
+          if (
+            Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+          )
+            count++;
+        }),
+      );
+      await new Promise(requestAnimationFrame);
+    }
+    return count;
+  });
+  expect(overlaps).toBe(0);
+  await expect(page.locator(".flying-tile")).toHaveCount(0);
 });
