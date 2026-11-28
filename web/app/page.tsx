@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { Pause, Play, RotateCcw, SkipForward } from "lucide-react";
+import { Pause, Play, Plus, RotateCcw, SkipForward } from "lucide-react";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Tile } from "@/components/game-tile";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -174,7 +174,7 @@ export default function Home() {
               disabled={busy}
               onClick={newGame}
             >
-              <RotateCcw aria-hidden="true" />
+              {game ? <RotateCcw aria-hidden="true" /> : <Plus aria-hidden="true" />}
             </Button>
             <Button
               size="icon"
