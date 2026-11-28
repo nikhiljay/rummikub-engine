@@ -377,13 +377,11 @@ export default function Home() {
                   <CardDescription>
                     {rack.length} tiles · {game.opened[i] ? "Opened" : "Needs 30 to open"}
                   </CardDescription>
-                  <CardAction>
-                    {finished && game.winners.includes(i) ? (
+                  {finished && game.winners.includes(i) && (
+                    <CardAction>
                       <Badge variant="winner">Winner</Badge>
-                    ) : displayedTurn === i && !finished ? (
-                      <Badge variant="playing">Playing</Badge>
-                    ) : null}
-                  </CardAction>
+                    </CardAction>
+                  )}
                 </CardHeader>
                 <CardContent className="flex flex-wrap gap-1">
                   {layout.racks[i]?.map(({ id, key }) => (
