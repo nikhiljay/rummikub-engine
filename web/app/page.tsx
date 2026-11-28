@@ -174,7 +174,9 @@ export default function Home() {
               disabled={busy}
               onClick={newGame}
             >
-              {game ? <RotateCcw aria-hidden="true" /> : <Plus aria-hidden="true" />}
+              <span className="inline-flex -translate-x-px">
+                {game ? <RotateCcw aria-hidden="true" /> : <Plus aria-hidden="true" />}
+              </span>
             </Button>
             <Button
               size="icon"
