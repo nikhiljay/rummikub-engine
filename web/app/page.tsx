@@ -198,7 +198,7 @@ export default function Home() {
         return;
       if (!["Space", "ArrowRight", "ArrowLeft"].includes(event.code)) return;
       event.preventDefault();
-      if (event.repeat) return;
+      if (event.repeat && event.code === "Space") return;
       if (event.code === "Space") togglePlayback();
       else if (event.code === "ArrowRight") skip(false);
       else void goBack();

@@ -319,6 +319,19 @@ test("keyboard playback and history replay preserve recorded turns", async ({ pa
   await page.keyboard.press("ArrowRight");
   await expect(page.getByText(/1 turns played/)).toBeVisible();
   expect(requests).toBe(1);
+  // Repeated keydown events are what the browser emits while a key is held.
+  await page.keyboard.down("ArrowRight");
+  await expect(page.getByText(/2 turns played/)).toBeVisible();
+  await page.keyboard.down("ArrowRight");
+  await expect(page.getByText(/3 turns played/)).toBeVisible();
+  await page.keyboard.up("ArrowRight");
+  await page.waitForTimeout(250);
+  expect(requests).toBe(3);
+  await page.keyboard.down("ArrowLeft");
+  await expect(page.getByText(/2 turns played/)).toBeVisible();
+  await page.keyboard.down("ArrowLeft");
+  await expect(page.getByText(/1 turns played/)).toBeVisible();
+  await page.keyboard.up("ArrowLeft");
   await expect(page.locator(".flying-tile, .move-cue")).toHaveCount(0);
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
