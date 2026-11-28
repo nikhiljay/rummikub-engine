@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from .game import deal, step, winners
+from .probability import estimate
 from .rules import display_meld
 from .solver import choose
 from .tokens import decode, encode
@@ -91,3 +92,16 @@ def advance(id: str, request: Advance):
             _sessions.pop(next(iter(_sessions)))
         _sessions[id] = record
         return snapshot(id, record)
+
+
+@router.post("/{id}/probabilities")
+def probabilities(id: str, request: Advance):
+    if not request.token:
+        raise HTTPException(422, "Game snapshot required")
+    try:
+        state, revision, _ = decode(request.token, id)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    if revision != request.revision:
+        raise HTTPException(409, "Snapshot revision mismatch")
+    return dict(revision=revision, **estimate(state, samples=64, seed=revision))

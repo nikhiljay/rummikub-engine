@@ -5,7 +5,9 @@ export async function POST(
   const { path = [] } = await context.params;
   if (
     path.length &&
-    (path.length !== 2 || path[1] !== "step" || !/^[a-f0-9-]{36}$/.test(path[0]))
+    (path.length !== 2 ||
+      !["step", "probabilities"].includes(path[1]) ||
+      !/^[a-f0-9-]{36}$/.test(path[0]))
   )
     return Response.json({ detail: "Unknown route" }, { status: 404 });
   try {

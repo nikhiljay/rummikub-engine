@@ -36,3 +36,16 @@ The simulation has no user accounts or saved-game database. Signed snapshots all
 The root `vercel.json` deploys `web/` and `engine/` together. Only Next.js is publicly routed; its `ENGINE_URL` binding calls Python privately. `GAME_STATE_SECRET` must be configured separately in Production and Preview; never commit its value. The browser sends each signed snapshot back with the next turn, so cold starts and instance changes do not lose a game. Snapshots contain the draw pile and are not encrypted: this is a spectator simulator, not a competitive hidden-information service.
 
 The personal Vercel project is `rummikub-engine`, connected to `nikhiljay/rummikub-engine`; pushes to `main` publish production. Keep the project Root Directory unset so both services build. Use `vercel deploy --prod` from the repository root for manual deployment.
+
+### Spectator win estimates
+
+`POST /games/{id}/probabilities` accepts the signed snapshot and revision. It runs
+64 simulations with all visible racks fixed and the remaining draw order shuffled.
+The lightweight rollout policy forms rack melds and extends table melds; it does
+not perform the full rearrangements used by the live MILP player. Estimates are
+uncalibrated, conditional on completed rollouts, and split tied wins equally.
+Unfinished rollouts are reported separately, never counted as losses. These are
+spectator estimates, not the hidden-rack candidate analysis at `/analyze`.
+
+The viewer loads estimates independently of playback and caches them per game and
+turn. Arrow-key navigation cancels obsolete requests and reuses saved estimates.

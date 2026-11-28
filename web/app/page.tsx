@@ -29,6 +29,13 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
+type WinEstimate = {
+  probabilities: number[] | null;
+  completed: number;
+  censored: number;
+  label: string;
+};
+
 type Game = {
   id: string;
   token: string;
@@ -48,6 +55,7 @@ export default function Home() {
     [running, setRunning] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [estimates, setEstimates] = useState<Record<string, WinEstimate>>({});
   const lock = useRef(false);
   const history = useRef<Game[]>([]);
   const historyIndex = useRef(-1);
@@ -210,6 +218,45 @@ export default function Home() {
     setRunning(false);
     void request("", { players, seed: Math.floor(Math.random() * 2147483647) });
   }
+  const estimateKey = game ? `${game.id}:${game.revision}` : "";
+  const cachedEstimate = estimates[estimateKey];
+  useEffect(() => {
+    if (!game || cachedEstimate) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/games/${game.id}/probabilities`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ revision: game.revision, token: game.token }),
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Estimate unavailable");
+        const result: WinEstimate = await response.json();
+        if (!controller.signal.aborted)
+          setEstimates((saved) => ({ ...saved, [estimateKey]: result }));
+      } catch {
+        if (!controller.signal.aborted)
+          setEstimates((saved) => ({
+            ...saved,
+            [estimateKey]: {
+              probabilities: null,
+              completed: 0,
+              censored: 0,
+              label: "Simulated win chance unavailable for this turn.",
+            },
+          }));
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [game, estimateKey, cachedEstimate]);
+  const displayedGame = animating && previous ? previous : game;
+  const winEstimate = displayedGame
+    ? estimates[`${displayedGame.id}:${displayedGame.revision}`]
+    : undefined;
   const displayedTurn = animating && previous ? previous.turn : game?.turn;
   const finished = !!game?.winners.length && !animating;
   const oldMelds = previous ? previous.table.map((m) => m.join(",")) : [];
@@ -377,11 +424,30 @@ export default function Home() {
                   <CardDescription>
                     {rack.length} tiles · {game.opened[i] ? "Opened" : "Needs 30 to open"}
                   </CardDescription>
-                  {finished && game.winners.includes(i) && (
-                    <CardAction>
+                  <CardAction className="flex items-center gap-2">
+                    {finished && game.winners.includes(i) && (
                       <Badge variant="winner">Winner</Badge>
-                    </CardAction>
-                  )}
+                    )}
+                    <Badge
+                      variant="secondary"
+                      className="font-normal tabular-nums"
+                      title={
+                        winEstimate
+                          ? `${winEstimate.label} ${winEstimate.completed} completed simulations; ${winEstimate.censored} unfinished.`
+                          : "Calculating simulated win chance…"
+                      }
+                      aria-label={`Player ${i + 1} simulated win chance`}
+                    >
+                      {finished
+                        ? `${Math.round(game.winners.includes(i) ? 100 / game.winners.length : 0)}%`
+                        : winEstimate?.probabilities
+                          ? `${Math.round(winEstimate.probabilities[i] * 100)}%`
+                          : winEstimate
+                            ? "—"
+                            : "…"}{" "}
+                      win (sim.)
+                    </Badge>
+                  </CardAction>
                 </CardHeader>
                 <CardContent className="flex flex-wrap gap-1">
                   {layout.racks[i]?.map(({ id, key }) => (
