@@ -1,13 +1,7 @@
 "use client";
 import Image from "next/image";
-import { Layers3, Pause, Play, Plus, RotateCcw, SkipForward } from "lucide-react";
-import {
-  Empty,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  EmptyContent,
-} from "@/components/ui/empty";
+import { Pause, Play, Plus, RotateCcw, SkipForward } from "lucide-react";
+import { Empty, EmptyContent } from "@/components/ui/empty";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Tile } from "@/components/game-tile";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -225,12 +219,6 @@ export default function Home() {
       )}
       {!game ? (
         <Empty className="min-h-64 border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Layers3 aria-hidden="true" />
-            </EmptyMedia>
-            <EmptyTitle className="font-normal">No game started</EmptyTitle>
-          </EmptyHeader>
           <EmptyContent>
             <Button className="font-normal" disabled={busy} onClick={newGame}>
               <Plus data-icon="inline-start" aria-hidden="true" />
