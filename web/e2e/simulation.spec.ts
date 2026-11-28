@@ -389,6 +389,11 @@ test("slow estimates survive advancing turns and keep the previous percentage", 
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page.getByRole("button", { name: "New Game", exact: true }).click();
   await expect.poll(() => !!release).toBe(true);
+  await expect(
+    page
+      .getByLabel("Player 1 simulated win chance", { exact: true })
+      .getByRole("status", { name: "Calculating win chance" }),
+  ).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByText(/1 turns played/)).toBeVisible();
   release!();
@@ -399,4 +404,34 @@ test("slow estimates survive advancing turns and keep the previous percentage", 
   await expect(page.getByText(/2 turns played/)).toBeVisible();
   await expect(chance).toHaveText("25% win");
   await expect(chance).toHaveText("50% win");
+  await expect(chance).toHaveAttribute("aria-busy", "false");
+  await expect(chance.getByRole("status")).toHaveCount(0);
+});
+
+test("dark mode follows system preference and remembers the toggle", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  const darkBackground = await page
+    .locator("body")
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.getByRole("button", { name: "Toggle dark mode" }).click();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  expect(
+    await page.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor),
+  ).not.toBe(darkBackground);
+  await page.reload();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await page.getByRole("button", { name: "Toggle dark mode" }).click();
+  await page.getByRole("button", { name: "New Game", exact: true }).click();
+  await expect(
+    page.getByLabel("Player 1 simulated win chance", { exact: true }),
+  ).toHaveText(/^\d+% win$/);
+  await page.screenshot({ path: testInfo.outputPath("dark.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true);
 });

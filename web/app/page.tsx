@@ -1,5 +1,7 @@
 "use client";
 import Image from "next/image";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Spinner } from "@/components/ui/spinner";
 import { Pause, Play, Plus, RotateCcw, SkipBack, SkipForward } from "lucide-react";
 import { Empty, EmptyContent } from "@/components/ui/empty";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -362,6 +364,7 @@ export default function Home() {
               <SkipForward aria-hidden="true" />
             </Button>
           </ButtonGroup>
+          <ThemeToggle />
         </div>
       </header>
 
@@ -452,7 +455,14 @@ export default function Home() {
                           : "Calculating simulated win chance…"
                       }
                       aria-label={`Player ${i + 1} simulated win chance`}
+                      aria-busy={!finished && !cachedEstimate}
                     >
+                      {!finished && !cachedEstimate && (
+                        <Spinner
+                          data-icon="inline-start"
+                          aria-label="Calculating win chance"
+                        />
+                      )}
                       {finished
                         ? `${Math.round(game.winners.includes(i) ? 100 / game.winners.length : 0)}%`
                         : winEstimate?.probabilities
