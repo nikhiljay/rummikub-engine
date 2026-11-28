@@ -216,3 +216,114 @@ test("two melds travel sequentially, not simultaneously", async ({ page }) => {
   await expect(page.locator(".flying-tile[data-color=Red]")).toHaveCount(0);
   await expect(page.locator(".flying-tile")).toHaveCount(0, { timeout: 20000 });
 });
+
+test("skip finishes animation during playback and advances between turns", async ({
+  page,
+}) => {
+  const initial = {
+    id: "skip",
+    token: "demo",
+    racks: [[0, 1, 2, 13, 14, 15, 25], [12]],
+    table: [],
+    opened: [true, true],
+    turn: 0,
+    revision: 0,
+    pile_count: 0,
+    winners: [],
+    action: "Game ready",
+    sets: 1,
+  };
+  let requests = 0;
+  await page.route("**/api/games", (route) => route.fulfill({ json: initial }));
+  await page.route("**/api/games/skip/step", async (route) => {
+    requests++;
+    await route.fulfill({
+      json: {
+        ...initial,
+        racks: [[25], [12]],
+        table: [
+          [0, 1, 2],
+          [13, 14, 15],
+        ],
+        revision: requests,
+        turn: requests % 2,
+      },
+    });
+  });
+  await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
+  await page.getByRole("button", { name: "New Game", exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const skip = page.getByRole("button", { name: "Step", exact: true });
+  await skip.click();
+  await expect(page.locator(".flying-tile")).not.toHaveCount(0);
+  await expect(skip).toBeEnabled();
+  await skip.click();
+  await expect(page.locator(".flying-tile")).toHaveCount(0, { timeout: 1000 });
+  await expect(page.locator(".move-cue")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  expect(requests).toBe(1);
+  await skip.click();
+  await expect(page.getByText(/2 turns played/)).toBeVisible({ timeout: 1000 });
+  await expect(page.getByText(/3 turns played/)).toBeVisible({ timeout: 5000 });
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  expect(
+    await page
+      .locator("[data-tile-key]")
+      .evaluateAll((tiles) =>
+        tiles.every((tile) => getComputedStyle(tile).visibility !== "hidden"),
+      ),
+  ).toBe(true);
+});
+
+test("keyboard playback and history replay preserve recorded turns", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const initial = {
+    id: "history",
+    token: "demo",
+    racks: [[0, 1, 2, 3], [12]],
+    table: [],
+    opened: [true, true],
+    turn: 0,
+    revision: 0,
+    pile_count: 0,
+    winners: [],
+    action: "Game ready",
+    sets: 1,
+  };
+  let requests = 0;
+  await page.route("**/api/games", (route) => route.fulfill({ json: initial }));
+  await page.route("**/api/games/history/step", (route) => {
+    requests++;
+    return route.fulfill({
+      json: {
+        ...initial,
+        revision: requests,
+        racks: [[3], [12]],
+        table: [[0, 1, 2]],
+        turn: 1,
+      },
+    });
+  });
+  await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
+  await page.getByRole("button", { name: "New Game", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Step", exact: true })).toBeEnabled();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText(/1 turns played/)).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByText(/0 turns played/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await expect(page.locator("[data-rack='0'] [data-tile-key]")).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Step", exact: true })).toBeEnabled();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText(/1 turns played/)).toBeVisible();
+  expect(requests).toBe(1);
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await page.getByLabel("Players", { exact: true }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByText(/1 turns played/)).toBeVisible();
+});

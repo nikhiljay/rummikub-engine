@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { Pause, Play, Plus, RotateCcw, SkipForward } from "lucide-react";
+import { Pause, Play, Plus, RotateCcw, SkipBack, SkipForward } from "lucide-react";
 import { Empty, EmptyContent } from "@/components/ui/empty";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Tile } from "@/components/game-tile";
@@ -49,6 +49,9 @@ export default function Home() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const lock = useRef(false);
+  const history = useRef<Game[]>([]);
+  const historyIndex = useRef(-1);
+  const animationTask = useRef<Promise<void> | null>(null);
   const motion = useRef<MotionControl>({ paused: false, animations: new Set() });
   const abort = useRef<AbortController | null>(null);
   useEffect(
@@ -63,66 +66,137 @@ export default function Home() {
   const [layout, setLayout] = useState<TileLayout>({ racks: [], table: [] });
   const layoutRef = useRef<TileLayout | undefined>(undefined);
   const [animating, setAnimating] = useState(false);
-  const request = useCallback(async (path: string, body: object) => {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setError("");
-    pauseMotion(motion.current, false);
-    const controller = new AbortController();
-    abort.current = controller;
-    try {
-      const r = await fetch("/api/games" + path, {
-        signal: controller.signal,
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data: Game & { detail?: unknown } = await r.json();
-      if (!r.ok)
-        throw new Error(
-          typeof data.detail === "string" ? data.detail : "Unable to update the game.",
+  const request = useCallback(
+    async (
+      path: string,
+      body: object,
+      replay?: { game: Game; index: number; animate: boolean },
+    ) => {
+      if (lock.current) return;
+      lock.current = true;
+      setBusy(true);
+      setError("");
+      pauseMotion(motion.current, false);
+      const controller = new AbortController();
+      abort.current = controller;
+      try {
+        const r = replay
+          ? null
+          : await fetch("/api/games" + path, {
+              signal: controller.signal,
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            });
+        const data: Game & { detail?: unknown } = replay
+          ? { ...replay.game }
+          : await r!.json();
+        if (r && !r.ok)
+          throw new Error(
+            typeof data.detail === "string" ? data.detail : "Unable to update the game.",
+          );
+        const before = current.current;
+        const sameGame = before?.id === data.id && (path !== "" || !!replay);
+        if (sameGame && before && !replay)
+          data.table = stableTableOrder(data.table, before.table);
+        const shouldAnimate = sameGame && (replay?.animate ?? true);
+        const origins = shouldAnimate ? captureTiles() : new Map();
+        if (replay) historyIndex.current = replay.index;
+        else if (sameGame) {
+          history.current = [...history.current.slice(0, historyIndex.current + 1), data];
+          historyIndex.current++;
+        } else {
+          history.current = [data];
+          historyIndex.current = 0;
+        }
+        const pile = document.querySelector("[data-draw-pile]")?.getBoundingClientRect();
+        const nextLayout = reconcileTiles(
+          data.racks,
+          data.table,
+          sameGame ? layoutRef.current : undefined,
         );
-      const before = current.current;
-      const sameGame = before?.id === data.id;
-      if (sameGame && before) data.table = stableTableOrder(data.table, before.table);
-      const origins = sameGame ? captureTiles() : new Map();
-      const pile = document.querySelector("[data-draw-pile]")?.getBoundingClientRect();
-      const nextLayout = reconcileTiles(
-        data.racks,
-        data.table,
-        sameGame ? layoutRef.current : undefined,
-      );
-      layoutRef.current = nextLayout;
-      current.current = data;
-      flushSync(() => {
-        setPrevious(sameGame ? before : null);
-        setLayout(nextLayout);
-        setGame(data);
-        setAnimating(sameGame);
-      });
-      if (sameGame) await animateTiles(origins, pile, motion.current);
-      setAnimating(false);
-      if (data.winners.length) setRunning(false);
-    } catch (e) {
-      if (controller.signal.aborted) return;
-      setError(e instanceof Error ? e.message : "Request failed");
-      setRunning(false);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-      setAnimating(false);
-    }
-  }, []);
+        layoutRef.current = nextLayout;
+        current.current = data;
+        flushSync(() => {
+          setPrevious(sameGame ? before : null);
+          setLayout(nextLayout);
+          setGame(data);
+          setAnimating(shouldAnimate);
+        });
+        if (shouldAnimate) {
+          animationTask.current = animateTiles(origins, pile, motion.current);
+          await animationTask.current;
+        }
+        setAnimating(false);
+        if (data.winners.length) setRunning(false);
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        setError(e instanceof Error ? e.message : "Request failed");
+        setRunning(false);
+      } finally {
+        animationTask.current = null;
+        lock.current = false;
+        setBusy(false);
+        setAnimating(false);
+      }
+    },
+    [],
+  );
   const step = useCallback(() => {
-    if (game && !game.winners.length)
-      void request(`/${game.id}/step`, { revision: game.revision, token: game.token });
+    if (!game || game.winners.length) return;
+    const next = history.current[historyIndex.current + 1];
+    if (next)
+      void request(
+        "",
+        {},
+        { game: next, index: historyIndex.current + 1, animate: true },
+      );
+    else void request(`/${game.id}/step`, { revision: game.revision, token: game.token });
   }, [game, request]);
   useEffect(() => {
     if (!running || busy || !game || game.winners.length) return;
     const timer = setTimeout(step, 1800);
     return () => clearTimeout(timer);
   }, [running, busy, game, step]);
+  const togglePlayback = useCallback(() => {
+    if (!game || (game.winners.length && !animating)) return;
+    const next = !running;
+    setRunning(next);
+    pauseMotion(motion.current, !next);
+  }, [game, animating, running]);
+  const skip = useCallback(() => {
+    if (animating) motion.current.cancel?.();
+    else step();
+  }, [animating, step]);
+  const goBack = useCallback(async () => {
+    if (historyIndex.current <= 0 || (lock.current && !animationTask.current)) return;
+    setRunning(false);
+    motion.current.cancel?.();
+    await animationTask.current;
+    const index = historyIndex.current - 1;
+    if (index >= 0)
+      void request("", {}, { game: history.current[index], index, animate: false });
+  }, [request]);
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.closest("input, textarea, select, [role=combobox]"))
+      )
+        return;
+      if (!["Space", "ArrowRight", "ArrowLeft"].includes(event.code)) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.code === "Space") togglePlayback();
+      else if (event.code === "ArrowRight") skip();
+      else void goBack();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [togglePlayback, skip, goBack]);
   function newGame() {
     setRunning(false);
     void request("", { players, seed: Math.floor(Math.random() * 2147483647) });
@@ -180,15 +254,23 @@ export default function Home() {
               </span>
             </Button>
             <Button
+              variant="outline"
+              size="icon"
+              aria-label="Previous turn"
+              title="Previous turn (←)"
+              aria-keyshortcuts="ArrowLeft"
+              disabled={!game?.revision || (busy && !animating)}
+              onClick={() => void goBack()}
+            >
+              <SkipBack aria-hidden="true" />
+            </Button>
+            <Button
               size="icon"
               aria-label={running ? "Pause" : "Play"}
-              title={running ? "Pause" : "Play"}
+              title={running ? "Pause (Space)" : "Play (Space)"}
               disabled={!game || finished}
-              onClick={() => {
-                const next = !running;
-                setRunning(next);
-                pauseMotion(motion.current, !next);
-              }}
+              aria-keyshortcuts="Space"
+              onClick={togglePlayback}
             >
               {running ? (
                 <Pause aria-hidden="true" fill="currentColor" />
@@ -200,10 +282,11 @@ export default function Home() {
               variant="outline"
               size="icon"
               aria-label="Step"
-              title="Next turn"
+              title="Next turn (→)"
               aria-busy={busy}
-              disabled={!game || busy || running || !!game.winners.length}
-              onClick={step}
+              disabled={!game || (busy && !animating) || finished}
+              aria-keyshortcuts="ArrowRight"
+              onClick={skip}
             >
               <SkipForward aria-hidden="true" />
             </Button>
