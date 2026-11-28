@@ -1,5 +1,7 @@
 "use client";
 import Image from "next/image";
+import { Pause, Play, RotateCcw, SkipForward } from "lucide-react";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Tile } from "@/components/game-tile";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -163,26 +165,46 @@ export default function Home() {
               </NativeSelect>
             </Field>
           </FieldGroup>
-          <Button variant="outline" disabled={busy} onClick={newGame}>
-            New game
-          </Button>
-          <Button
-            disabled={!game || finished}
-            onClick={() => {
-              const next = !running;
-              setRunning(next);
-              pauseMotion(motion.current, !next);
-            }}
-          >
-            {running ? "Pause" : "Play"}
-          </Button>
-          <Button
-            variant="outline"
-            disabled={!game || busy || running || !!game.winners.length}
-            onClick={step}
-          >
-            {animating ? "Moving…" : busy ? "Thinking…" : "Step"}
-          </Button>
+          <ButtonGroup aria-label="Game controls">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="New game"
+              title="New game"
+              disabled={busy}
+              onClick={newGame}
+            >
+              <RotateCcw aria-hidden="true" />
+            </Button>
+            <Button
+              size="icon"
+              aria-label={running ? "Pause" : "Play"}
+              title={running ? "Pause" : "Play"}
+              disabled={!game || finished}
+              onClick={() => {
+                const next = !running;
+                setRunning(next);
+                pauseMotion(motion.current, !next);
+              }}
+            >
+              {running ? (
+                <Pause aria-hidden="true" fill="currentColor" />
+              ) : (
+                <Play aria-hidden="true" fill="currentColor" />
+              )}
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Step"
+              title="Next turn"
+              aria-busy={busy}
+              disabled={!game || busy || running || !!game.winners.length}
+              onClick={step}
+            >
+              <SkipForward aria-hidden="true" />
+            </Button>
+          </ButtonGroup>
         </div>
       </header>
 
