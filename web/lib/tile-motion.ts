@@ -148,6 +148,16 @@ function createMoveCue(register: (animation: Animation) => Animation) {
       }
       const next = frame(destination, padding);
       const from = previous ?? frame(source, padding);
+      if (
+        previous &&
+        Math.abs(previous.left - next.left) < 0.5 &&
+        Math.abs(previous.top - next.top) < 0.5 &&
+        Math.abs(previous.width - next.width) < 0.5 &&
+        Math.abs(previous.height - next.height) < 0.5
+      ) {
+        outline.dataset.phase = "tiles";
+        return;
+      }
       if (!outline.isConnected) document.body.append(outline);
       outline.dataset.phase = "cue";
       Object.assign(outline.style, styles(next));
@@ -162,6 +172,11 @@ function createMoveCue(register: (animation: Animation) => Animation) {
       animation.cancel();
       previous = next;
       outline.dataset.phase = "tiles";
+    },
+    hide() {
+      outline.remove();
+      previous = undefined;
+      marked.forEach((target) => target.removeAttribute("data-motion-active"));
     },
     dispose() {
       outline.remove();
@@ -464,7 +479,10 @@ async function animateReorganization(
         await new Promise((resolve) => setTimeout(resolve, 40));
       if (cancelled) return;
       const target = parking ? null : batch[0].group;
-      if (target || parking) {
+      const shifting = batch.every(
+        (p) => p.zone === "table" && p.sourceMeld === meld(p.el),
+      );
+      if (target && !parking && !shifting) {
         const members = target ? pieces.filter((p) => p.group === target) : [];
         const assembled =
           batch.every((p) => p.group === target) &&
@@ -481,9 +499,12 @@ async function animateReorganization(
           assembled ? members.map((p) => p.target) : destinations,
           batch.map((p) => p.clone.getBoundingClientRect()),
           target,
-          assembled || parking ? 6 : 2,
+          assembled ? 6 : 2,
         );
         if (cancelled) return;
+      } else {
+        // Repositioning an existing hand is housekeeping, not a new play.
+        cue.hide();
       }
       const active = batch.map((p, i) => {
         const destination = destinations[i];
@@ -542,14 +563,35 @@ async function animateReorganization(
             Math.abs(p.target.left - p.current.left - dx) < 1 &&
             Math.abs(p.target.top - p.current.top - dy) < 1,
         );
-        if (
-          together.every((p) =>
-            pieces.every(
-              (other) => together.includes(other) || !overlaps(p.target, other.current),
-            ),
+        // Tiles from one source hand can also close gaps together. With the
+        // same left-to-right order at both ends, interpolation cannot cross them.
+        const ordered = [...pending]
+          .filter(
+            (p) =>
+              p.group === candidate.group &&
+              p.zone === candidate.zone &&
+              p.sourceMeld === candidate.sourceMeld &&
+              Math.abs(p.current.top - candidate.current.top) < 1 &&
+              Math.abs(p.target.top - candidate.target.top) < 1,
           )
-        ) {
-          if (!batch || together.length > batch.length) batch = together;
+          .sort((a, b) => a.current.left - b.current.left);
+        const preservesOrder = ordered.every(
+          (p, i) =>
+            i === 0 ||
+            (ordered[i - 1].current.left + ordered[i - 1].current.width <=
+              p.current.left + 1 &&
+              ordered[i - 1].target.right <= p.target.left + 1),
+        );
+        for (const option of preservesOrder ? [together, ordered] : [together]) {
+          if (
+            option.every((p) =>
+              pieces.every(
+                (other) => option.includes(other) || !overlaps(p.target, other.current),
+              ),
+            )
+          ) {
+            if (!batch || option.length > batch.length) batch = option;
+          }
         }
       }
       if (batch) {
@@ -565,9 +607,17 @@ async function animateReorganization(
         [...pending].some((other) => other !== p && overlaps(p.current, other.target)),
       );
       if (!piece) break;
-      const surface = document
-        .querySelector("[data-table-surface]")
-        ?.getBoundingClientRect();
+      const surfaceElement = document.querySelector<HTMLElement>("[data-table-surface]");
+      const surface = surfaceElement?.getBoundingClientRect();
+      const surfaceStyle = surfaceElement ? getComputedStyle(surfaceElement) : undefined;
+      const contentLeft = surface
+        ? surface.left + parseFloat(surfaceStyle?.paddingLeft || "0")
+        : 0;
+      const contentRight = surface
+        ? surface.right - parseFloat(surfaceStyle?.paddingRight || "0")
+        : 0;
+      const tileGap =
+        parseFloat(getComputedStyle(piece.el.parentElement!).columnGap) || 4;
       // Preserve an existing row of tiles while setting it aside. Taking a
       // group out of the way is one move, not several independent plays.
       const companions = [...pending]
@@ -599,9 +649,9 @@ async function animateReorganization(
           Math.max(...group.map((p) => p.current.top + p.current.height)) - top;
         if (!surface) break;
         for (
-          let x = surface.left + 12;
-          x + width < surface.right;
-          x += piece.target.width + 8
+          let x = contentLeft;
+          x + width <= contentRight;
+          x += piece.target.width + tileGap
         ) {
           const spot = { left: x, top: surface.bottom - height - 12, width, height };
           if (
