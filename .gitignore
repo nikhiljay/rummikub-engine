@@ -11,3 +11,4 @@ test-results/
 playwright-report/
 .vercel/
 .vercel
+.ruff_cache/
