@@ -276,7 +276,6 @@ test("skip finishes animation during playback and advances between turns", async
 });
 
 test("keyboard playback and history replay preserve recorded turns", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
   const initial = {
     id: "history",
     token: "demo",
@@ -309,6 +308,7 @@ test("keyboard playback and history replay preserve recorded turns", async ({ pa
   await expect(page.getByRole("button", { name: "Step", exact: true })).toBeEnabled();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByText(/1 turns played/)).toBeVisible();
+  await expect(page.locator(".flying-tile, .move-cue")).toHaveCount(0);
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await page.keyboard.press("ArrowLeft");
@@ -319,6 +319,7 @@ test("keyboard playback and history replay preserve recorded turns", async ({ pa
   await page.keyboard.press("ArrowRight");
   await expect(page.getByText(/1 turns played/)).toBeVisible();
   expect(requests).toBe(1);
+  await expect(page.locator(".flying-tile, .move-cue")).toHaveCount(0);
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await page.keyboard.press("Space");

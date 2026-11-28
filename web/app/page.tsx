@@ -71,6 +71,7 @@ export default function Home() {
       path: string,
       body: object,
       replay?: { game: Game; index: number; animate: boolean },
+      animate = true,
     ) => {
       if (lock.current) return;
       lock.current = true;
@@ -99,7 +100,7 @@ export default function Home() {
         const sameGame = before?.id === data.id && (path !== "" || !!replay);
         if (sameGame && before && !replay)
           data.table = stableTableOrder(data.table, before.table);
-        const shouldAnimate = sameGame && (replay?.animate ?? true);
+        const shouldAnimate = sameGame && (replay?.animate ?? animate);
         const origins = shouldAnimate ? captureTiles() : new Map();
         if (replay) historyIndex.current = replay.index;
         else if (sameGame) {
@@ -142,17 +143,22 @@ export default function Home() {
     },
     [],
   );
-  const step = useCallback(() => {
-    if (!game || game.winners.length) return;
-    const next = history.current[historyIndex.current + 1];
-    if (next)
-      void request(
-        "",
-        {},
-        { game: next, index: historyIndex.current + 1, animate: true },
-      );
-    else void request(`/${game.id}/step`, { revision: game.revision, token: game.token });
-  }, [game, request]);
+  const step = useCallback(
+    (animate = true) => {
+      if (!game || game.winners.length) return;
+      const next = history.current[historyIndex.current + 1];
+      if (next)
+        void request("", {}, { game: next, index: historyIndex.current + 1, animate });
+      else
+        void request(
+          `/${game.id}/step`,
+          { revision: game.revision, token: game.token },
+          undefined,
+          animate,
+        );
+    },
+    [game, request],
+  );
   useEffect(() => {
     if (!running || busy || !game || game.winners.length) return;
     const timer = setTimeout(step, 1800);
@@ -164,10 +170,13 @@ export default function Home() {
     setRunning(next);
     pauseMotion(motion.current, !next);
   }, [game, animating, running]);
-  const skip = useCallback(() => {
-    if (animating) motion.current.cancel?.();
-    else step();
-  }, [animating, step]);
+  const skip = useCallback(
+    (animate = true) => {
+      if (animating) motion.current.cancel?.();
+      else step(animate);
+    },
+    [animating, step],
+  );
   const goBack = useCallback(async () => {
     if (historyIndex.current <= 0 || (lock.current && !animationTask.current)) return;
     setRunning(false);
@@ -191,7 +200,7 @@ export default function Home() {
       event.preventDefault();
       if (event.repeat) return;
       if (event.code === "Space") togglePlayback();
-      else if (event.code === "ArrowRight") skip();
+      else if (event.code === "ArrowRight") skip(false);
       else void goBack();
     };
     window.addEventListener("keydown", handleKey);
@@ -286,7 +295,7 @@ export default function Home() {
               aria-busy={busy}
               disabled={!game || (busy && !animating) || finished}
               aria-keyshortcuts="ArrowRight"
-              onClick={skip}
+              onClick={() => skip()}
             >
               <SkipForward aria-hidden="true" />
             </Button>
