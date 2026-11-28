@@ -254,6 +254,7 @@ for (const { width, swap } of [
     });
     const result = await page.evaluate(async () => {
       let collisions = 0;
+      let outsideRack = 0;
       let frames = 0;
       const start = performance.now();
       while (document.querySelector(".flying-tile") && performance.now() - start < 6000) {
@@ -277,13 +278,23 @@ for (const { width, swap } of [
               collisions++;
           }
         }
+        for (const tile of document.querySelectorAll<HTMLElement>(
+          "[data-waiting-rack]",
+        )) {
+          const rack = document
+            .querySelector(`[data-rack="${tile.dataset.waitingRack}"]`)!
+            .getBoundingClientRect();
+          const rect = tile.getBoundingClientRect();
+          if (rect.top < rack.top || rect.bottom > rack.bottom + 1) outsideRack++;
+        }
         frames++;
         await new Promise(requestAnimationFrame);
       }
-      return { collisions, frames, elapsed: performance.now() - start };
+      return { collisions, outsideRack, frames, elapsed: performance.now() - start };
     });
     expect(result.frames).toBeGreaterThan(5);
     expect(result.collisions).toBe(0);
+    expect(result.outsideRack).toBe(0);
     expect(result.elapsed).toBeLessThan(6000);
     await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
     await expect(page.locator(".flying-tile")).toHaveCount(0);

@@ -91,7 +91,12 @@ export function captureTiles() {
   return new Map(
     Array.from(document.querySelectorAll<HTMLElement>("[data-tile-key]")).map((el) => [
       el.dataset.tileKey!,
-      { rect: el.getBoundingClientRect(), zone: zone(el), meld: meld(el) },
+      {
+        rect: el.getBoundingClientRect(),
+        zone: zone(el),
+        meld: meld(el),
+        rackRect: el.closest("[data-rack]")?.getBoundingClientRect(),
+      },
     ]),
   );
 }
@@ -285,6 +290,7 @@ async function animateReorganization(
     a.top < b.top + b.height - 1 &&
     a.top + a.height > b.top + 1;
   const pieces: Piece[] = [];
+  const rackHeights: { el: HTMLElement; minHeight: string }[] = [];
   const animations = new Set<Animation>();
   let cancelled = false;
   const cancel = () => {
@@ -296,11 +302,35 @@ async function animateReorganization(
   window.addEventListener("scroll", cancel, true);
   media.addEventListener("change", cancel);
   try {
-    // Freeze rack compaction too: it must not cover outgoing tiles.
+    // Preserve room for outgoing tiles until the move is complete.
+    for (const rack of document.querySelectorAll<HTMLElement>("[data-rack]")) {
+      const old = [...before.values()].find(
+        (p) => p.zone === rack.dataset.rack,
+      )?.rackRect;
+      if (old) {
+        rackHeights.push({ el: rack, minHeight: rack.style.minHeight });
+        rack.style.minHeight = `${old.height}px`;
+      }
+    }
+    // Keep waiting rack tiles attached to their card as table growth shifts it.
     for (const el of document.querySelectorAll<HTMLElement>("[data-tile-key]")) {
       const target = el.getBoundingClientRect();
       const source = before.get(el.dataset.tileKey!);
-      const current = source?.rect ?? target;
+      const rack =
+        source?.zone !== "table"
+          ? document
+              .querySelector(`[data-rack="${source?.zone}"]`)
+              ?.getBoundingClientRect()
+          : undefined;
+      const current =
+        source?.rackRect && rack
+          ? {
+              left: source.rect.left + rack.left - source.rackRect.left,
+              top: source.rect.top + rack.top - source.rackRect.top,
+              width: source.rect.width,
+              height: source.rect.height,
+            }
+          : (source?.rect ?? target);
       const clone = el.cloneNode(true) as HTMLElement;
       clone.removeAttribute("data-tile-key");
       clone.setAttribute("aria-hidden", "true");
@@ -315,6 +345,7 @@ async function animateReorganization(
         pointerEvents: "none",
         zIndex: "50",
       });
+      if (source && source.zone !== "table") clone.dataset.waitingRack = source.zone;
       pieces.push({
         el,
         clone,
@@ -343,6 +374,7 @@ async function animateReorganization(
       target?.setAttribute("data-motion-active", "true");
       const active = batch.map((p, i) => {
         const destination = destinations[i];
+        delete p.clone.dataset.waitingRack;
         p.clone.dataset.flight = "active";
         p.clone.style.zIndex = "51";
         const animation = p.clone.animate(
@@ -454,6 +486,9 @@ async function animateReorganization(
       p.clone.remove();
       p.el.style.visibility = p.visibility;
       p.group?.removeAttribute("data-motion-active");
+    });
+    rackHeights.forEach(({ el, minHeight }) => {
+      el.style.minHeight = minHeight;
     });
     control.cancel = undefined;
   }
