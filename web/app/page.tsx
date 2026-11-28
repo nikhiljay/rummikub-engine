@@ -426,30 +426,28 @@ export default function Home() {
             data-table-surface
             className="flex min-h-32 flex-wrap content-start gap-4 pb-20"
           >
-            {game?.table.length ? (
-              game.table.map((meld, meldIndex) => {
-                const signature = meld.join(",");
-                const occurrence = meldOccurrences.get(signature) || 0;
-                meldOccurrences.set(signature, occurrence + 1);
-                const changed =
-                  !!previous &&
-                  oldMelds.filter((m) => m === signature).length <= occurrence;
-                return (
-                  <div
-                    className="meld-motion flex flex-wrap gap-1"
-                    data-changed={changed}
-                    key={`${signature}-${occurrence}`}
-                    aria-label={changed ? "New or rearranged meld" : "Meld"}
-                  >
-                    {layout.table[meldIndex]?.map(({ id, key }) => (
-                      <Tile key={key} tileKey={key} id={id} />
-                    ))}
-                  </div>
-                );
-              })
-            ) : (
-              <p className="text-sm text-muted-foreground">Melds will appear here.</p>
-            )}
+            {game?.table.length
+              ? game.table.map((meld, meldIndex) => {
+                  const signature = meld.join(",");
+                  const occurrence = meldOccurrences.get(signature) || 0;
+                  meldOccurrences.set(signature, occurrence + 1);
+                  const changed =
+                    !!previous &&
+                    oldMelds.filter((m) => m === signature).length <= occurrence;
+                  return (
+                    <div
+                      className="meld-motion flex flex-wrap gap-1"
+                      data-changed={changed}
+                      key={`${signature}-${occurrence}`}
+                      aria-label={changed ? "New or rearranged meld" : "Meld"}
+                    >
+                      {layout.table[meldIndex]?.map(({ id, key }) => (
+                        <Tile key={key} tileKey={key} id={id} />
+                      ))}
+                    </div>
+                  );
+                })
+              : null}
           </CardContent>
         </Card>
       )}
