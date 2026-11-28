@@ -48,4 +48,5 @@ Unfinished rollouts are reported separately, never counted as losses. These are
 spectator estimates, not the hidden-rack candidate analysis at `/analyze`.
 
 The viewer loads estimates independently of playback and caches them per game and
-turn. Arrow-key navigation cancels obsolete requests and reuses saved estimates.
+turn. Estimates finish in the background even while turns advance. The latest available
+percentage stays visible during updates; its source turn is shown in the tooltip.

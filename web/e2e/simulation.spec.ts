@@ -20,7 +20,7 @@ test("deal, step, play, pause and mobile layout", async ({ page }, testInfo) => 
     ).toHaveCount(n);
     await expect(
       page.getByLabel("Player 1 simulated win chance", { exact: true }),
-    ).toHaveText(/^\d+% win \(sim\.\)$/, { timeout: 15000 });
+    ).toHaveText(/^\d+% win$/, { timeout: 15000 });
     await expect(page.getByText("Playing", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Step", exact: true }).click();
     await expect(page.getByText(/1 turns played/)).toBeVisible();
@@ -344,4 +344,59 @@ test("keyboard playback and history replay preserve recorded turns", async ({ pa
   await page.getByLabel("Players", { exact: true }).focus();
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByText(/1 turns played/)).toBeVisible();
+});
+
+test("slow estimates survive advancing turns and keep the previous percentage", async ({
+  page,
+}) => {
+  const initial = {
+    id: "estimates",
+    token: "demo",
+    racks: [[0], [1]],
+    table: [],
+    opened: [true, true],
+    turn: 0,
+    revision: 0,
+    pile_count: 0,
+    winners: [],
+    action: "ready",
+    sets: 1,
+  };
+  await page.route("**/api/games", (route) => route.fulfill({ json: initial }));
+  let revision = 0;
+  await page.route("**/api/games/estimates/step", (route) =>
+    route.fulfill({
+      json: { ...initial, revision: ++revision },
+    }),
+  );
+  let release: (() => void) | undefined;
+  await page.route("**/api/games/estimates/probabilities", async (route) => {
+    const turn = route.request().postDataJSON().revision;
+    if (turn === 0)
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    else await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.fulfill({
+      json: {
+        probabilities: turn === 0 ? [0.25, 0.75] : [0.5, 0.5],
+        completed: 64,
+        censored: 0,
+        label: "Simulated win chance",
+      },
+    });
+  });
+  await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
+  await page.getByRole("button", { name: "New Game", exact: true }).click();
+  await expect.poll(() => !!release).toBe(true);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText(/1 turns played/)).toBeVisible();
+  release!();
+  const chance = page.getByLabel("Player 1 simulated win chance", { exact: true });
+  await expect(chance).toHaveText("25% win");
+  await expect(chance).toHaveAttribute("title", /showing turn 0/);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText(/2 turns played/)).toBeVisible();
+  await expect(chance).toHaveText("25% win");
+  await expect(chance).toHaveText("50% win");
 });

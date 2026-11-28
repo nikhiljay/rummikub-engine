@@ -56,6 +56,8 @@ export default function Home() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [estimates, setEstimates] = useState<Record<string, WinEstimate>>({});
+  const [estimating, setEstimating] = useState(false);
+  const estimateAbort = useRef<AbortController | null>(null);
   const lock = useRef(false);
   const history = useRef<Game[]>([]);
   const historyIndex = useRef(-1);
@@ -65,6 +67,7 @@ export default function Home() {
   useEffect(
     () => () => {
       abort.current?.abort();
+      estimateAbort.current?.abort();
       motion.current.cancel?.();
     },
     [],
@@ -221,15 +224,17 @@ export default function Home() {
   const estimateKey = game ? `${game.id}:${game.revision}` : "";
   const cachedEstimate = estimates[estimateKey];
   useEffect(() => {
-    if (!game || cachedEstimate) return;
+    if (!game || cachedEstimate || estimating) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
+      estimateAbort.current = controller;
+      setEstimating(true);
       try {
         const response = await fetch(`/api/games/${game.id}/probabilities`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ revision: game.revision, token: game.token }),
-          signal: controller.signal,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
         });
         if (!response.ok) throw new Error("Estimate unavailable");
         const result: WinEstimate = await response.json();
@@ -246,16 +251,26 @@ export default function Home() {
               label: "Simulated win chance unavailable for this turn.",
             },
           }));
+      } finally {
+        if (!controller.signal.aborted) setEstimating(false);
       }
-    }, 250);
+    }, 0);
     return () => {
       clearTimeout(timer);
-      controller.abort();
     };
-  }, [game, estimateKey, cachedEstimate]);
+  }, [game, estimateKey, cachedEstimate, estimating]);
   const displayedGame = animating && previous ? previous : game;
+  const estimateRevision = displayedGame
+    ? Object.keys(estimates)
+        .filter(
+          (key) => key.startsWith(`${displayedGame.id}:`) && estimates[key].probabilities,
+        )
+        .map((key) => Number(key.split(":")[1]))
+        .filter((revision) => revision <= displayedGame.revision)
+        .sort((a, b) => b - a)[0]
+    : undefined;
   const winEstimate = displayedGame
-    ? estimates[`${displayedGame.id}:${displayedGame.revision}`]
+    ? estimates[`${displayedGame.id}:${estimateRevision ?? displayedGame.revision}`]
     : undefined;
   const displayedTurn = animating && previous ? previous.turn : game?.turn;
   const finished = !!game?.winners.length && !animating;
@@ -433,7 +448,7 @@ export default function Home() {
                       className="font-normal tabular-nums"
                       title={
                         winEstimate
-                          ? `${winEstimate.label} ${winEstimate.completed} completed simulations; ${winEstimate.censored} unfinished.`
+                          ? `${estimateRevision !== undefined && estimateRevision !== displayedGame?.revision ? `Updating; showing turn ${estimateRevision}. ` : ""}${winEstimate.label} ${winEstimate.completed} completed simulations; ${winEstimate.censored} unfinished.`
                           : "Calculating simulated win chance…"
                       }
                       aria-label={`Player ${i + 1} simulated win chance`}
@@ -445,7 +460,7 @@ export default function Home() {
                           : winEstimate
                             ? "—"
                             : "…"}{" "}
-                      win (sim.)
+                      win
                     </Badge>
                   </CardAction>
                 </CardHeader>
