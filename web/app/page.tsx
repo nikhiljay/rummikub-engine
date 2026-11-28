@@ -139,7 +139,7 @@ export default function Home() {
             height={229}
             unoptimized
             priority
-            className="h-auto w-52 max-w-full"
+            className="h-auto w-44 max-w-full"
           />
         </h1>
         <div className="flex flex-wrap items-center gap-3 sm:ml-auto sm:justify-end">
@@ -216,7 +216,10 @@ export default function Home() {
             </CardAction>
           )}
         </CardHeader>
-        <CardContent className="flex min-h-32 flex-wrap content-start gap-4">
+        <CardContent
+          data-table-surface
+          className="flex min-h-32 flex-wrap content-start gap-4 pb-20"
+        >
           {game?.table.length ? (
             game.table.map((meld, meldIndex) => {
               const signature = meld.join(",");

@@ -192,3 +192,101 @@ test("unchanged melds stay in place when solver order changes", async ({ page })
   await expect(page.locator(".flying-tile")).toHaveCount(0);
   await expect(page.locator(".meld-motion[data-motion-active]")).toHaveCount(0);
 });
+
+for (const { width, swap } of [
+  { width: 1100, swap: false },
+  { width: 390, swap: false },
+  { width: 1100, swap: true },
+]) {
+  test(`rearrangement never parks tiles on top of each other at ${width}px (swap: ${swap})`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const initial = {
+      id: "collision",
+      token: "demo",
+      racks: [swap ? [29, 30] : [17, 30], [12]],
+      table: swap
+        ? [
+            [0, 13, 26],
+            [1, 14, 27],
+            [2, 15, 28],
+          ]
+        : [[0, 1, 2, 3, 4, 5, 6, 7, 8]],
+      opened: [true, true],
+      turn: 0,
+      revision: 0,
+      pile_count: 0,
+      winners: [],
+      action: "",
+      sets: 1,
+    };
+    await page.route("**/api/games", (r) => r.fulfill({ json: initial }));
+    await page.route("**/api/games/collision/step", (r) =>
+      r.fulfill({
+        json: {
+          ...initial,
+          racks: [[], [12]],
+          table: swap
+            ? [
+                [0, 1, 2],
+                [13, 14, 15],
+                [26, 27, 28, 29, 30],
+              ]
+            : [
+                [0, 1, 2, 3],
+                [4, 17, 30],
+                [5, 6, 7, 8],
+              ],
+          revision: 1,
+          turn: 1,
+          winners: [0],
+        },
+      }),
+    );
+    await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
+    await page.getByRole("button", { name: "New game" }).click();
+    await page.getByRole("button", { name: "Step", exact: true }).click();
+    await expect.poll(() => page.locator(".flying-tile").count()).toBeGreaterThan(0);
+    await page.screenshot({
+      path: testInfo.outputPath("rearrangement.png"),
+      fullPage: true,
+    });
+    const result = await page.evaluate(async () => {
+      let collisions = 0;
+      let frames = 0;
+      const start = performance.now();
+      while (document.querySelector(".flying-tile") && performance.now() - start < 6000) {
+        const stationary = Array.from(
+          document.querySelectorAll<HTMLElement>("[data-tile-key], .flying-tile"),
+        )
+          .filter(
+            (el) =>
+              getComputedStyle(el).visibility !== "hidden" &&
+              el.dataset.flight !== "active",
+          )
+          .map((el) => el.getBoundingClientRect());
+        for (let i = 0; i < stationary.length; i++) {
+          for (let j = i + 1; j < stationary.length; j++) {
+            const a = stationary[i],
+              b = stationary[j];
+            if (
+              Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
+              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2
+            )
+              collisions++;
+          }
+        }
+        frames++;
+        await new Promise(requestAnimationFrame);
+      }
+      return { collisions, frames, elapsed: performance.now() - start };
+    });
+    expect(result.frames).toBeGreaterThan(5);
+    expect(result.collisions).toBe(0);
+    expect(result.elapsed).toBeLessThan(6000);
+    await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
+    await expect(page.locator(".flying-tile")).toHaveCount(0);
+    await expect(page.locator(".meld-motion [data-tile-key]")).toHaveCount(11);
+  });
+}

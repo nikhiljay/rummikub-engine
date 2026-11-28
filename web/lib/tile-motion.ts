@@ -100,6 +100,17 @@ export async function animateTiles(
   pile?: DOMRect,
   control: MotionControl = { paused: false, animations: new Set() },
 ) {
+  const reorganizing = Array.from(
+    document.querySelectorAll<HTMLElement>(".meld-motion [data-tile-key]"),
+  ).some((el) => {
+    const source = before.get(el.dataset.tileKey!);
+    const to = el.getBoundingClientRect();
+    return (
+      source?.zone === "table" &&
+      Math.abs(source.rect.left - to.left) + Math.abs(source.rect.top - to.top) > 2
+    );
+  });
+  if (reorganizing) return animateReorganization(before, control);
   const media = matchMedia("(prefers-reduced-motion: reduce)");
   if (media.matches) return;
   const cleanups: (() => void)[] = [];
@@ -247,6 +258,203 @@ export async function animateTiles(
       control.animations.delete(a);
     });
     cleanups.forEach((fn) => fn());
+    control.cancel = undefined;
+  }
+}
+
+/** Keep the old board intact until destinations have been vacated. */
+async function animateReorganization(
+  before: ReturnType<typeof captureTiles>,
+  control: MotionControl,
+) {
+  const media = matchMedia("(prefers-reduced-motion: reduce)");
+  if (media.matches) return;
+  type Position = { left: number; top: number; width: number; height: number };
+  type Piece = {
+    el: HTMLElement;
+    clone: HTMLElement;
+    current: Position;
+    target: DOMRect;
+    visibility: string;
+    group: Element | null;
+    zone: string;
+  };
+  const overlaps = (a: Position, b: Position) =>
+    a.left < b.left + b.width - 1 &&
+    a.left + a.width > b.left + 1 &&
+    a.top < b.top + b.height - 1 &&
+    a.top + a.height > b.top + 1;
+  const pieces: Piece[] = [];
+  const animations = new Set<Animation>();
+  let cancelled = false;
+  const cancel = () => {
+    cancelled = true;
+    animations.forEach((a) => a.cancel());
+  };
+  control.cancel = cancel;
+  window.addEventListener("resize", cancel);
+  window.addEventListener("scroll", cancel, true);
+  media.addEventListener("change", cancel);
+  try {
+    // Freeze rack compaction too: it must not cover outgoing tiles.
+    for (const el of document.querySelectorAll<HTMLElement>("[data-tile-key]")) {
+      const target = el.getBoundingClientRect();
+      const source = before.get(el.dataset.tileKey!);
+      const current = source?.rect ?? target;
+      const clone = el.cloneNode(true) as HTMLElement;
+      clone.removeAttribute("data-tile-key");
+      clone.setAttribute("aria-hidden", "true");
+      clone.classList.add("flying-tile");
+      Object.assign(clone.style, {
+        position: "fixed",
+        left: `${current.left}px`,
+        top: `${current.top}px`,
+        width: `${target.width}px`,
+        height: `${target.height}px`,
+        margin: "0",
+        pointerEvents: "none",
+        zIndex: "50",
+      });
+      pieces.push({
+        el,
+        clone,
+        current,
+        target,
+        visibility: el.style.visibility,
+        group: el.closest(".meld-motion"),
+        zone: source?.zone ?? zone(el),
+      });
+      document.body.append(clone);
+      el.style.visibility = "hidden";
+    }
+    const pending = new Set(
+      pieces.filter(
+        (p) =>
+          Math.abs(p.current.left - p.target.left) +
+            Math.abs(p.current.top - p.target.top) >
+          2,
+      ),
+    );
+    const move = async (batch: Piece[], destinations: Position[], parking = false) => {
+      while (control.paused && !cancelled)
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      if (cancelled) return;
+      const target = parking ? null : batch[0].group;
+      target?.setAttribute("data-motion-active", "true");
+      const active = batch.map((p, i) => {
+        const destination = destinations[i];
+        p.clone.dataset.flight = "active";
+        p.clone.style.zIndex = "51";
+        const animation = p.clone.animate(
+          [
+            { transform: "translate(0,0)" },
+            {
+              transform: `translate(${destination.left - p.current.left}px,${destination.top - p.current.top}px)`,
+            },
+          ],
+          {
+            duration: p.zone === "table" ? 240 : 320,
+            easing: "ease-in-out",
+            fill: "both",
+          },
+        );
+        animations.add(animation);
+        control.animations.add(animation);
+        if (control.paused) animation.pause();
+        return animation;
+      });
+      await Promise.all(active.map((a) => a.finished.catch(() => {})));
+      batch.forEach((p, i) => {
+        p.current = destinations[i];
+        p.clone.style.left = `${p.current.left}px`;
+        p.clone.style.top = `${p.current.top}px`;
+        p.clone.style.zIndex = "50";
+        delete p.clone.dataset.flight;
+      });
+      active.forEach((a) => {
+        a.cancel();
+        animations.delete(a);
+        control.animations.delete(a);
+      });
+      target?.removeAttribute("data-motion-active");
+    };
+    while (pending.size && !cancelled) {
+      let batch: Piece[] | undefined;
+      for (const candidate of pending) {
+        const dx = candidate.target.left - candidate.current.left;
+        const dy = candidate.target.top - candidate.current.top;
+        // Only move tiles together when their spacing remains exactly constant.
+        const together = [...pending].filter(
+          (p) =>
+            p.group === candidate.group &&
+            p.zone === candidate.zone &&
+            Math.abs(p.target.left - p.current.left - dx) < 1 &&
+            Math.abs(p.target.top - p.current.top - dy) < 1,
+        );
+        if (
+          together.every((p) =>
+            pieces.every(
+              (other) => together.includes(other) || !overlaps(p.target, other.current),
+            ),
+          )
+        ) {
+          batch = together;
+          break;
+        }
+      }
+      if (batch) {
+        await move(
+          batch,
+          batch.map((p) => p.target),
+        );
+        batch.forEach((p) => pending.delete(p));
+        continue;
+      }
+      // Break swaps using the empty space reserved below the table melds.
+      const piece = [...pending].find((p) =>
+        [...pending].some((other) => other !== p && overlaps(p.current, other.target)),
+      );
+      if (!piece) break;
+      const surface = document
+        .querySelector("[data-table-surface]")
+        ?.getBoundingClientRect();
+      let parking: Position | undefined;
+      if (surface) {
+        for (
+          let x = surface.left + 12;
+          x + piece.target.width < surface.right;
+          x += piece.target.width + 8
+        ) {
+          const spot = {
+            left: x,
+            top: surface.bottom - piece.target.height - 12,
+            width: piece.target.width,
+            height: piece.target.height,
+          };
+          if (
+            pieces.every((p) => !overlaps(spot, p.current) && !overlaps(spot, p.target))
+          ) {
+            parking = spot;
+            break;
+          }
+        }
+      }
+      if (!parking) break;
+      await move([piece], [parking], true);
+    }
+  } finally {
+    window.removeEventListener("resize", cancel);
+    window.removeEventListener("scroll", cancel, true);
+    media.removeEventListener("change", cancel);
+    animations.forEach((a) => {
+      a.cancel();
+      control.animations.delete(a);
+    });
+    pieces.forEach((p) => {
+      p.clone.remove();
+      p.el.style.visibility = p.visibility;
+      p.group?.removeAttribute("data-motion-active");
+    });
     control.cancel = undefined;
   }
 }
