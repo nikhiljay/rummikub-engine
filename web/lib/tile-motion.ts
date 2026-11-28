@@ -100,6 +100,76 @@ export function captureTiles() {
     ]),
   );
 }
+/** A single traveling outline previews the next destination before any tile moves. */
+function createMoveCue(register: (animation: Animation) => Animation) {
+  const outline = document.createElement("div");
+  outline.className = "move-cue";
+  outline.setAttribute("aria-hidden", "true");
+  Object.assign(outline.style, {
+    position: "fixed",
+    pointerEvents: "none",
+    zIndex: "52",
+    border: "2px solid var(--color-playing)",
+    borderRadius: "8px",
+  });
+  const marked = new Set<Element>();
+  let previous: { left: number; top: number; width: number; height: number } | undefined;
+  const frame = (
+    rects: { left: number; top: number; width: number; height: number }[],
+  ) => {
+    const left = Math.min(...rects.map((r) => r.left)) - 5;
+    const top = Math.min(...rects.map((r) => r.top)) - 5;
+    return {
+      left,
+      top,
+      width: Math.max(...rects.map((r) => r.left + r.width)) + 5 - left,
+      height: Math.max(...rects.map((r) => r.top + r.height)) + 5 - top,
+    };
+  };
+  const styles = (r: NonNullable<typeof previous>) => ({
+    left: `${r.left}px`,
+    top: `${r.top}px`,
+    width: `${r.width}px`,
+    height: `${r.height}px`,
+  });
+  return {
+    async move(
+      destination: Parameters<typeof frame>[0],
+      source: DOMRect[],
+      target?: Element | null,
+    ) {
+      if (target) {
+        marked.add(target);
+        target.setAttribute("data-motion-guided", "true");
+        target.setAttribute("data-motion-active", "true");
+      }
+      const next = frame(destination);
+      const from = previous ?? frame(source);
+      if (!outline.isConnected) document.body.append(outline);
+      outline.dataset.phase = "cue";
+      Object.assign(outline.style, styles(next));
+      const animation = register(
+        outline.animate([styles(from), { ...styles(next), offset: 0.8 }, styles(next)], {
+          duration: 500,
+          easing: "ease-in-out",
+          fill: "both",
+        }),
+      );
+      await animation.finished.catch(() => {});
+      animation.cancel();
+      previous = next;
+      outline.dataset.phase = "tiles";
+    },
+    dispose() {
+      outline.remove();
+      marked.forEach((target) => {
+        target.removeAttribute("data-motion-guided");
+        target.removeAttribute("data-motion-active");
+      });
+    },
+  };
+}
+
 export async function animateTiles(
   before: ReturnType<typeof captureTiles>,
   pile?: DOMRect,
@@ -136,6 +206,8 @@ export async function animateTiles(
     if (control.paused) animation.pause();
     return animation;
   };
+  const cue = createMoveCue(register);
+  cleanups.push(() => cue.dispose());
   // Install cleanup before touching DOM, including setup/animation API failures.
   window.addEventListener("resize", cancel);
   window.addEventListener("scroll", cancel, true);
@@ -211,6 +283,14 @@ export async function animateTiles(
         await new Promise((resolve) => setTimeout(resolve, 40));
       if (cancelled) break;
       const [target, batch] = batches[groupIndex];
+      if (target.matches(".meld-motion")) {
+        await cue.move(
+          [target.getBoundingClientRect()],
+          batch.map(({ clone }) => clone.getBoundingClientRect()),
+          target,
+        );
+        if (cancelled) break;
+      }
       target.setAttribute("data-motion-active", "true");
       cleanups.push(() => target.removeAttribute("data-motion-active"));
       const active = batch.map(({ clone, dx, dy, onTable }, index) => {
@@ -230,7 +310,7 @@ export async function animateTiles(
               { transform: "translate(0,0) scale(1)", boxShadow: "0 1px 2px #0001" },
             ],
             {
-              duration: onTable ? 600 : 800,
+              duration: 900,
               delay: Math.min(index * 65, 200),
               fill: "both",
               easing: "cubic-bezier(.22,.65,.25,1)",
@@ -292,6 +372,12 @@ async function animateReorganization(
   const pieces: Piece[] = [];
   const rackHeights: { el: HTMLElement; minHeight: string }[] = [];
   const animations = new Set<Animation>();
+  const cue = createMoveCue((animation) => {
+    animations.add(animation);
+    control.animations.add(animation);
+    if (control.paused) animation.pause();
+    return animation;
+  });
   let cancelled = false;
   const cancel = () => {
     cancelled = true;
@@ -371,7 +457,14 @@ async function animateReorganization(
         await new Promise((resolve) => setTimeout(resolve, 40));
       if (cancelled) return;
       const target = parking ? null : batch[0].group;
-      target?.setAttribute("data-motion-active", "true");
+      if (target || parking) {
+        await cue.move(
+          target ? [target.getBoundingClientRect()] : destinations,
+          batch.map((p) => p.clone.getBoundingClientRect()),
+          target,
+        );
+        if (cancelled) return;
+      }
       const active = batch.map((p, i) => {
         const destination = destinations[i];
         delete p.clone.dataset.waitingRack;
@@ -379,16 +472,16 @@ async function animateReorganization(
         p.clone.style.zIndex = "51";
         const onTable = p.zone === "table" || p.group !== null;
         const transform = `translate(${destination.left - p.current.left}px,${destination.top - p.current.top}px)`;
-        // Give table moves 600ms to travel and 160ms to settle. Keeping the
+        // Give table moves 900ms to travel and 180ms to settle. Keeping the
         // hold in the animation means Pause also freezes this reading beat.
         const animation = p.clone.animate(
           [
             { transform: "translate(0,0)" },
-            { transform, offset: onTable ? 600 / 760 : 1 },
+            { transform, offset: onTable ? 900 / 1080 : 1 },
             { transform },
           ],
           {
-            duration: onTable ? 760 : 320,
+            duration: onTable ? 1080 : 320,
             easing: "ease-in-out",
             fill: "both",
           },
@@ -490,6 +583,7 @@ async function animateReorganization(
       p.el.style.visibility = p.visibility;
       p.group?.removeAttribute("data-motion-active");
     });
+    cue.dispose();
     rackHeights.forEach(({ el, minHeight }) => {
       el.style.minHeight = minHeight;
     });

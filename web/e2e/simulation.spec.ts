@@ -64,6 +64,9 @@ test("move animation preserves duplicate tiles and honors reduced motion", async
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect.poll(() => page.locator(".flying-tile").count()).toBeGreaterThan(0);
+  await expect
+    .poll(() => page.locator('.flying-tile[data-flight="active"]').count())
+    .toBeGreaterThan(0);
   const flights = await page
     .locator(".flying-tile")
     .evaluateAll((els) =>
@@ -76,7 +79,7 @@ test("move animation preserves duplicate tiles and honors reduced motion", async
       ),
     );
   expect(flights.some((t) => /translate\(/.test(t))).toBe(true);
-  await expect(page.locator(".flying-tile")).toHaveCount(0);
+  await expect(page.locator(".flying-tile")).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByText(/1 turns played/)).toBeVisible();
   await expect(page.getByLabel("New or rearranged meld")).toHaveCount(1);
   await expect(page.locator(".player-motion").first().locator(".game-tile")).toHaveCount(
@@ -131,7 +134,7 @@ test("reorganization keeps existing tile identities while moving rack tiles", as
     .evaluateAll((els) => els.map((e) => e.getAttribute("data-tile-key")).sort());
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect.poll(() => page.locator(".flying-tile").count()).toBeGreaterThan(0);
-  await expect(page.locator(".flying-tile")).toHaveCount(0);
+  await expect(page.locator(".flying-tile")).toHaveCount(0, { timeout: 20000 });
   const after = await page
     .locator("[data-tile-key]")
     .evaluateAll((els) => els.map((e) => e.getAttribute("data-tile-key")).sort());
@@ -172,6 +175,17 @@ test("two melds travel sequentially, not simultaneously", async ({ page }) => {
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
+  await expect(page.locator('.move-cue[data-phase="cue"]')).toHaveCount(1);
+  await expect(page.locator('.flying-tile[data-flight="active"]')).toHaveCount(0);
+  const waiting = await page
+    .locator(".flying-tile")
+    .evaluateAll((tiles) => tiles.map((tile) => tile.getBoundingClientRect().toJSON()));
+  await page.waitForTimeout(100);
+  expect(
+    await page
+      .locator(".flying-tile")
+      .evaluateAll((tiles) => tiles.map((tile) => tile.getBoundingClientRect().toJSON())),
+  ).toEqual(waiting);
   await expect(
     page.locator(".flying-tile[data-flight=active][data-color=Red]"),
   ).toHaveCount(3);
@@ -182,5 +196,5 @@ test("two melds travel sequentially, not simultaneously", async ({ page }) => {
     page.locator(".flying-tile[data-flight=active][data-color=Blue]"),
   ).toHaveCount(3);
   await expect(page.locator(".flying-tile[data-color=Red]")).toHaveCount(0);
-  await expect(page.locator(".flying-tile")).toHaveCount(0);
+  await expect(page.locator(".flying-tile")).toHaveCount(0, { timeout: 20000 });
 });

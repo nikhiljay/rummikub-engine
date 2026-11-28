@@ -51,6 +51,7 @@ test("table growth does not fly untouched opponent tiles; resize restores visibi
   ).toHaveCount(0);
   await page.setViewportSize({ width: 430, height: 900 });
   await expect(page.locator(".flying-tile")).toHaveCount(0);
+  await expect(page.locator(".move-cue")).toHaveCount(0);
   expect(
     await page
       .locator("[data-tile-key]")
@@ -86,12 +87,14 @@ test("reduced motion creates no overlays and scrolling cleans active flight", as
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
   await expect(page.locator(".flying-tile")).toHaveCount(0);
+  await expect(page.locator(".move-cue")).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
   await expect.poll(() => page.locator(".flying-tile").count()).toBeGreaterThan(0);
   await page.evaluate(() => window.dispatchEvent(new Event("scroll")));
   await expect(page.locator(".flying-tile")).toHaveCount(0);
+  await expect(page.locator(".move-cue")).toHaveCount(0);
   expect(
     await page
       .locator("[data-tile-key]")
@@ -127,6 +130,7 @@ test("drawing animates only the new tile, not the existing rack", async ({ page 
   await expect(page.locator(".flying-tile")).toHaveCount(1);
   await expect(page.locator(".flying-tile")).toHaveAttribute("aria-label", "Red 2");
   await expect(page.locator(".flying-tile")).toHaveCount(0);
+  await expect(page.locator(".move-cue")).toHaveCount(0);
   await expect(page.locator('[data-rack="0"] [data-tile-key]')).toHaveCount(4);
 });
 
@@ -190,6 +194,7 @@ test("unchanged melds stay in place when solver order changes", async ({ page })
   expect(after).toEqual(before);
   await expect(page.locator(".meld-motion[data-motion-active=true]")).toHaveCount(1);
   await expect(page.locator(".flying-tile")).toHaveCount(0);
+  await expect(page.locator(".move-cue")).toHaveCount(0);
   await expect(page.locator(".meld-motion[data-motion-active]")).toHaveCount(0);
 });
 
@@ -259,7 +264,7 @@ for (const { width, swap } of [
       const start = performance.now();
       while (
         document.querySelector(".flying-tile") &&
-        performance.now() - start < 12000
+        performance.now() - start < 20000
       ) {
         const stationary = Array.from(
           document.querySelectorAll<HTMLElement>("[data-tile-key], .flying-tile"),
@@ -298,9 +303,10 @@ for (const { width, swap } of [
     expect(result.frames).toBeGreaterThan(5);
     expect(result.collisions).toBe(0);
     expect(result.outsideRack).toBe(0);
-    expect(result.elapsed).toBeLessThan(12000);
+    expect(result.elapsed).toBeLessThan(20000);
     await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
     await expect(page.locator(".flying-tile")).toHaveCount(0);
+    await expect(page.locator(".move-cue")).toHaveCount(0);
     await expect(page.locator(".meld-motion [data-tile-key]")).toHaveCount(11);
   });
 }

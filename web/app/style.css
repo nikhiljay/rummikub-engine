@@ -194,7 +194,7 @@
   outline-offset: 3px;
   transition: outline-color 120ms ease;
 }
-.meld-motion[data-motion-active="true"] {
+.meld-motion[data-motion-active="true"]:not([data-motion-guided]) {
   outline-color: var(--color-playing);
 }
 .move-summary {
