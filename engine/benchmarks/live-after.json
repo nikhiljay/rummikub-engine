@@ -1,0 +1,101 @@
+[
+  {
+    "seed": 1,
+    "step": {
+      "round_trip_seconds": 1.330313083017245,
+      "result": {
+        "policy": "sampled win probability",
+        "completed": 3,
+        "censored": 1,
+        "unattempted": 60,
+        "candidates": 2,
+        "evidence_threshold_met": false,
+        "gain": 0,
+        "gain_standard_error": 0,
+        "probabilities": [
+          0,
+          0.3333333333333333,
+          0.6666666666666666,
+          0
+        ],
+        "elapsed": 1.0020002649999995,
+        "label": "Uniform hidden racks and draws; shared sampled worlds; restricted greedy rollouts. Bounded candidate search, not proven optimal or calibrated."
+      }
+    },
+    "probabilities": {
+      "round_trip_seconds": 1.2282729579601437,
+      "result": {
+        "revision": 0,
+        "probabilities": [
+          0.2,
+          0.5333333333333333,
+          0.13333333333333333,
+          0.13333333333333333
+        ],
+        "completed": 15,
+        "censored": 1,
+        "samples": 16,
+        "unattempted": 16,
+        "label": "Simulated win chance: visible racks, shuffled future draws, greedy melds, extensions and single-tile rearrangements. Conditional on completed games; ties split equally. Not calibrated."
+      }
+    }
+  },
+  {
+    "seed": 1000,
+    "step": {
+      "round_trip_seconds": 0.4019795829663053,
+      "result": {
+        "policy": "only candidate",
+        "completed": 0,
+        "candidates": 1,
+        "elapsed": 0.161191352000003
+      }
+    },
+    "probabilities": {
+      "round_trip_seconds": 1.3092468329705298,
+      "result": {
+        "revision": 0,
+        "probabilities": [
+          0.42857142857142855,
+          0.21428571428571427,
+          0.14285714285714285,
+          0.21428571428571427
+        ],
+        "completed": 14,
+        "censored": 1,
+        "samples": 15,
+        "unattempted": 17,
+        "label": "Simulated win chance: visible racks, shuffled future draws, greedy melds, extensions and single-tile rearrangements. Conditional on completed games; ties split equally. Not calibrated."
+      }
+    }
+  },
+  {
+    "seed": 42,
+    "step": {
+      "round_trip_seconds": 0.3836937500163913,
+      "result": {
+        "policy": "only candidate",
+        "completed": 0,
+        "candidates": 1,
+        "elapsed": 0.18457855300000148
+      }
+    },
+    "probabilities": {
+      "round_trip_seconds": 1.228806708008051,
+      "result": {
+        "revision": 0,
+        "probabilities": [
+          0.23076923076923078,
+          0.5384615384615384,
+          0.15384615384615385,
+          0.07692307692307693
+        ],
+        "completed": 13,
+        "censored": 1,
+        "samples": 14,
+        "unattempted": 18,
+        "label": "Simulated win chance: visible racks, shuffled future draws, greedy melds, extensions and single-tile rearrangements. Conditional on completed games; ties split equally. Not calibrated."
+      }
+    }
+  }
+]

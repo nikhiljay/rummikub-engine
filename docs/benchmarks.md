@@ -64,6 +64,22 @@ They now request up to 32 and stop between rollout turns at a one-second soft
 budget. Completed, censored and unattempted counts remain explicit. This trades
 sampling precision for responsiveness; unfinished games never become fake losses.
 
+## Hosted latency check
+
+Three seeded four-player starting positions were checked on production before and
+after deployment. The sampled turn at seed 1 fell from 3.75s to 1.33s round trip.
+The other two had only one candidate and stayed around 0.4s. Probability updates
+fell from 4.40–4.73s to 1.23–1.31s. Raw measurements are in
+`engine/benchmarks/live-before-full.json` and `live-after.json`. This small probe
+is not a production latency distribution.
+
+Vercel completed only three paired worlds for the sampled turn, below the eight
+required to switch away from greedy. Spectator estimates completed 13–15 games.
+The local machine completed more simulations within the same budget. Therefore
+the local four-player win-rate gain is **not yet verified on hosted compute**.
+The conservative fallback preserves responsiveness but may give up search
+strength when the server cannot complete enough comparisons.
+
 ## Forecast quality
 
 `engine/benchmarks/calibration-results.json` contains Brier scores and five
