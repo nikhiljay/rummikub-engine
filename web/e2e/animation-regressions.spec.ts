@@ -266,12 +266,19 @@ for (const { width, swap } of [
       let outsideRack = 0;
       let clippedDestinations = 0;
       let outlinedFrames = 0;
+      let largestParkedGroup = 0;
       let frames = 0;
       const start = performance.now();
       while (
         document.querySelector(".flying-tile") &&
         performance.now() - start < 20000
       ) {
+        largestParkedGroup = Math.max(
+          largestParkedGroup,
+          document.querySelectorAll(
+            '.flying-tile[data-flight="active"][data-move-kind="park"]',
+          ).length,
+        );
         const stationary = Array.from(
           document.querySelectorAll<HTMLElement>("[data-tile-key], .flying-tile"),
         )
@@ -337,6 +344,7 @@ for (const { width, swap } of [
         outsideRack,
         clippedDestinations,
         outlinedFrames,
+        largestParkedGroup,
         frames,
         elapsed: performance.now() - start,
       };
@@ -346,6 +354,7 @@ for (const { width, swap } of [
     expect(result.outsideRack).toBe(0);
     expect(result.clippedDestinations).toBe(0);
     expect(result.outlinedFrames).toBeGreaterThan(5);
+    if (swap) expect(result.largestParkedGroup).toBeGreaterThan(1);
     expect(result.elapsed).toBeLessThan(20000);
     await expect(page.getByText("Player 1 wins", { exact: true })).toBeVisible();
     await expect(page.locator(".flying-tile")).toHaveCount(0);

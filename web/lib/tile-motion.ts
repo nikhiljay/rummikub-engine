@@ -368,6 +368,7 @@ async function animateReorganization(
     visibility: string;
     group: Element | null;
     zone: string;
+    sourceMeld: string;
   };
   const overlaps = (a: Position, b: Position) =>
     a.left < b.left + b.width - 1 &&
@@ -445,6 +446,7 @@ async function animateReorganization(
         visibility: el.style.visibility,
         group: el.closest(".meld-motion"),
         zone: source?.zone ?? zone(el),
+        sourceMeld: source?.meld ?? "",
       });
       document.body.append(clone);
       el.style.visibility = "hidden";
@@ -487,6 +489,7 @@ async function animateReorganization(
         const destination = destinations[i];
         delete p.clone.dataset.waitingRack;
         p.clone.dataset.flight = "active";
+        p.clone.dataset.moveKind = parking ? "park" : "place";
         p.clone.style.zIndex = "51";
         const onTable = p.zone === "table" || p.group !== null;
         const transform = `translate(${destination.left - p.current.left}px,${destination.top - p.current.top}px)`;
@@ -565,29 +568,62 @@ async function animateReorganization(
       const surface = document
         .querySelector("[data-table-surface]")
         ?.getBoundingClientRect();
-      let parking: Position | undefined;
-      if (surface) {
+      // Preserve an existing row of tiles while setting it aside. Taking a
+      // group out of the way is one move, not several independent plays.
+      const companions = [...pending]
+        .filter(
+          (p) =>
+            p.zone === "table" &&
+            piece.zone === "table" &&
+            p.sourceMeld === piece.sourceMeld &&
+            Math.abs(p.current.top - piece.current.top) < 1,
+        )
+        .sort((a, b) => a.current.left - b.current.left);
+      const adjacent = companions.every(
+        (p, i) =>
+          i === 0 ||
+          Math.abs(
+            p.current.left -
+              (companions[i - 1].current.left + companions[i - 1].current.width),
+          ) <= 8,
+      );
+      const candidates =
+        adjacent && companions.length > 1 ? [companions, [piece]] : [[piece]];
+      let parked = false;
+      for (const group of candidates) {
+        const left = Math.min(...group.map((p) => p.current.left));
+        const top = Math.min(...group.map((p) => p.current.top));
+        const width =
+          Math.max(...group.map((p) => p.current.left + p.current.width)) - left;
+        const height =
+          Math.max(...group.map((p) => p.current.top + p.current.height)) - top;
+        if (!surface) break;
         for (
           let x = surface.left + 12;
-          x + piece.target.width < surface.right;
+          x + width < surface.right;
           x += piece.target.width + 8
         ) {
-          const spot = {
-            left: x,
-            top: surface.bottom - piece.target.height - 12,
-            width: piece.target.width,
-            height: piece.target.height,
-          };
+          const spot = { left: x, top: surface.bottom - height - 12, width, height };
           if (
-            pieces.every((p) => !overlaps(spot, p.current) && !overlaps(spot, p.target))
-          ) {
-            parking = spot;
-            break;
-          }
+            !pieces.every((p) => !overlaps(spot, p.current) && !overlaps(spot, p.target))
+          )
+            continue;
+          await move(
+            group,
+            group.map((p) => ({
+              left: spot.left + p.current.left - left,
+              top: spot.top + p.current.top - top,
+              width: p.current.width,
+              height: p.current.height,
+            })),
+            true,
+          );
+          parked = true;
+          break;
         }
+        if (parked) break;
       }
-      if (!parking) break;
-      await move([piece], [parking], true);
+      if (!parked) break;
     }
   } finally {
     window.removeEventListener("resize", cancel);
