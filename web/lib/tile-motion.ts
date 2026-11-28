@@ -14,51 +14,71 @@ export function reconcileTiles(racks:number[][],table:number[][],old?:TileLayout
  const pool=[...oldMelds.flat(),...rackPools.flat()];
  return {racks:nextRacks,table:table.map((m,i)=>nextTable[i]??m.map(id=>take(pool,id)??fresh(id)))};
 }
+function zone(el:HTMLElement){return el.closest<HTMLElement>('[data-rack]')?.dataset.rack??'table'}
+function meld(el:HTMLElement){return Array.from(el.closest('.meld-motion')?.querySelectorAll<HTMLElement>('[data-tile-key]')??[]).map(t=>t.dataset.tileKey).sort().join(',')}
+export type MotionControl={paused:boolean;animations:Set<Animation>;cancel?:()=>void};
+export function pauseMotion(control:MotionControl,paused:boolean){control.paused=paused;control.animations.forEach(a=>{if(a.playState!=='finished'&&a.playState!=='idle')paused?a.pause():a.play()})}
 export function captureTiles(){
- return new Map(Array.from(document.querySelectorAll<HTMLElement>('[data-tile-key]')).map(el=>[el.dataset.tileKey!,el.getBoundingClientRect()]));
+ return new Map(Array.from(document.querySelectorAll<HTMLElement>('[data-tile-key]')).map(el=>[el.dataset.tileKey!,{rect:el.getBoundingClientRect(),zone:zone(el),meld:meld(el)}]));
 }
-export async function animateTiles(before:ReturnType<typeof captureTiles>,pile?:DOMRect){
- if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+export async function animateTiles(before:ReturnType<typeof captureTiles>,pile?:DOMRect,control:MotionControl={paused:false,animations:new Set()}){
+ const media=matchMedia('(prefers-reduced-motion: reduce)');
+ if(media.matches)return;
  const cleanups:(()=>void)[]=[];
  const animations:Animation[]=[];
  const groups=new Map<Element, {el:HTMLElement;clone:HTMLElement;dx:number;dy:number}[]>();
  let cancelled=false;
- for(const el of document.querySelectorAll<HTMLElement>('[data-tile-key]')){
-  const from=before.get(el.dataset.tileKey!)??pile;
-  if(!from)continue;
-  const to=el.getBoundingClientRect();
-  const dx=from.left-to.left,dy=from.top-to.top;
-  if(Math.abs(dx)+Math.abs(dy)<2)continue;
-  const clone=el.cloneNode(true) as HTMLElement;
-  clone.removeAttribute('data-tile-key');clone.removeAttribute('data-motion');clone.setAttribute('aria-hidden','true');clone.classList.add('flying-tile');
-  Object.assign(clone.style,{position:'fixed',left:`${to.left}px`,top:`${to.top}px`,width:`${to.width}px`,height:`${to.height}px`,margin:'0',pointerEvents:'none',zIndex:'50',transform:`translate(${dx}px,${dy}px)`});
-  document.body.append(clone);el.style.visibility='hidden';
-  const group=el.closest('.meld-motion')??el.closest('.player-motion')??el;
-  if(!groups.has(group))groups.set(group,[]);
-  groups.get(group)!.push({el,clone,dx,dy});
-  cleanups.push(()=>{clone.remove();el.style.visibility=''});
- }
  const cancel=()=>{cancelled=true;animations.forEach(a=>a.cancel())};
- window.addEventListener('resize',cancel,{once:true});window.addEventListener('scroll',cancel,{once:true});
+ control.cancel=cancel;
+ const register=(animation:Animation)=>{animations.push(animation);control.animations.add(animation);if(control.paused)animation.pause();return animation};
+ // Install cleanup before touching DOM, including setup/animation API failures.
+ window.addEventListener('resize',cancel);window.addEventListener('scroll',cancel,true);media.addEventListener('change',cancel);
  try{
-  // Table melds occur first in DOM order. Finish one destination group before
-  // starting another; rack compaction follows the completed plays.
-  for(const batch of groups.values()){
+  for(const el of document.querySelectorAll<HTMLElement>('[data-tile-key]')){
+   const source=before.get(el.dataset.tileKey!);
+   const to=el.getBoundingClientRect();
+   const from=source?.rect??(pile?{left:pile.left+pile.width/2-to.width/2,top:pile.top}:undefined);
+   if(!from)continue;
+   const dx=from.left-to.left,dy=from.top-to.top;
+   if(Math.abs(dx)+Math.abs(dy)<2)continue;
+   const transfer=!source||source.zone!==zone(el)||(zone(el)==='table'&&source.meld!==meld(el));
+   if(!transfer){
+    // Rack compaction and untouched melds moving with layout are not plays.
+    // Animate their own element immediately, not a queued floating duplicate.
+    const a=register(el.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'translate(0,0)'}],{duration:300,easing:'ease-out'}));
+    a.finished.catch(()=>{});continue;
+   }
+   const clone=el.cloneNode(true) as HTMLElement;
+   clone.removeAttribute('data-tile-key');clone.removeAttribute('data-motion');clone.setAttribute('aria-hidden','true');clone.classList.add('flying-tile');
+   Object.assign(clone.style,{position:'fixed',left:`${to.left}px`,top:`${to.top}px`,width:`${to.width}px`,height:`${to.height}px`,margin:'0',pointerEvents:'none',zIndex:'50',transform:`translate(${dx}px,${dy}px)`});
+   const visibility=el.style.visibility;
+   cleanups.push(()=>{clone.remove();el.style.visibility=visibility});
+   document.body.append(clone);el.style.visibility='hidden';
+   const group=el.closest('.meld-motion')??el.closest('.player-motion')??el;
+   if(!groups.has(group))groups.set(group,[]);
+   groups.get(group)!.push({el,clone,dx,dy});
+  }
+  const batches=[...groups.values()];
+  for(let groupIndex=0;groupIndex<batches.length;groupIndex++){
+   while(control.paused&&!cancelled)await new Promise(resolve=>setTimeout(resolve,40));
    if(cancelled)break;
+   const batch=batches[groupIndex];
    const active=batch.map(({clone,dx,dy},index)=>{
-    const travel=Math.abs(dy)>100;
     clone.dataset.flight='active';
-    const animation=clone.animate([
+    return register(clone.animate([
      {transform:`translate(${dx}px,${dy}px) scale(1)`,boxShadow:'0 4px 8px #0002'},
      {offset:.45,transform:`translate(${dx*.55}px,${dy*.55-24}px) scale(1.12)`,boxShadow:'0 12px 20px #0003'},
      {transform:'translate(0,0) scale(1)',boxShadow:'0 1px 2px #0001'}
-    ],{duration:travel?950:650,delay:Math.min(index*60,180),fill:'both',easing:'cubic-bezier(.22,.65,.25,1)'});
-    animations.push(animation);return animation;
+    ],{duration:Math.abs(dy)>100?950:650,delay:Math.min(index*60,180),fill:'both',easing:'cubic-bezier(.22,.65,.25,1)'}));
    });
    await Promise.all(active.map(a=>a.finished.catch(()=>{})));
    batch.forEach(({el,clone})=>{clone.remove();el.style.visibility=''});
    active.forEach(a=>a.cancel());
-   if(!cancelled&&groups.size>1)await new Promise(resolve=>setTimeout(resolve,160));
+   if(!cancelled&&groupIndex<batches.length-1)await new Promise(resolve=>setTimeout(resolve,160));
   }
- }finally{window.removeEventListener('resize',cancel);window.removeEventListener('scroll',cancel);animations.forEach(a=>a.cancel());cleanups.forEach(fn=>fn())}
+  if(!cancelled)await Promise.all(animations.filter(a=>a.playState!=='idle').map(a=>a.finished.catch(()=>{})));
+ }finally{
+  window.removeEventListener('resize',cancel);window.removeEventListener('scroll',cancel,true);media.removeEventListener('change',cancel);
+  animations.forEach(a=>{a.cancel();control.animations.delete(a)});cleanups.forEach(fn=>fn());control.cancel=undefined;
+ }
 }

@@ -2,7 +2,7 @@
 import Image from 'next/image';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {flushSync} from 'react-dom';
-import {reconcileTiles,captureTiles,animateTiles,type TileLayout} from '@/lib/tile-motion';
+import {reconcileTiles,captureTiles,animateTiles,pauseMotion,type MotionControl,type TileLayout} from '@/lib/tile-motion';
 import {Button} from '@/components/ui/button';
 import {Badge} from '@/components/ui/badge';
 import {Card,CardHeader,CardTitle,CardDescription,CardContent,CardAction} from '@/components/ui/card';
@@ -28,6 +28,9 @@ function Tile({id,motion,tileKey}:{id:number;motion?:string;tileKey?:string}) {
 export default function Home(){
  const [players,setPlayers]=useState(4),[game,setGame]=useState<Game|null>(null),[running,setRunning]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const lock=useRef(false);
+ const motion=useRef<MotionControl>({paused:false,animations:new Set()});
+ const abort=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{abort.current?.abort();motion.current.cancel?.()},[]);
  const current=useRef<Game|null>(null);
  const [previous,setPrevious]=useState<Game|null>(null);
  const [layout,setLayout]=useState<TileLayout>({racks:[],table:[]});
@@ -35,17 +38,18 @@ export default function Home(){
  const [animating,setAnimating]=useState(false);
  const request=useCallback(async(path:string,body:object)=>{
    if(lock.current)return;
-   lock.current=true;setBusy(true);setError('');
-   try{const r=await fetch('/api/games'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:'Unable to update the game.');const before=current.current;
+   lock.current=true;setBusy(true);setError('');pauseMotion(motion.current,false);
+   const controller=new AbortController();abort.current=controller;
+   try{const r=await fetch('/api/games'+path,{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:'Unable to update the game.');const before=current.current;
    const sameGame=before?.id===data.id;
    const origins=sameGame?captureTiles():new Map();
    const pile=document.querySelector('[data-draw-pile]')?.getBoundingClientRect();
    const nextLayout=reconcileTiles(data.racks,data.table,sameGame?layoutRef.current:undefined);
    layoutRef.current=nextLayout;current.current=data;
-   flushSync(()=>{setPrevious(sameGame?before:null);setLayout(nextLayout);setGame(data);setAnimating(sameGame);if(data.winners.length)setRunning(false)});
-   if(sameGame)await animateTiles(origins,pile);
-   setAnimating(false)}
-   catch(e){setError(e instanceof Error?e.message:'Request failed');setRunning(false)}finally{lock.current=false;setBusy(false);setAnimating(false)}
+   flushSync(()=>{setPrevious(sameGame?before:null);setLayout(nextLayout);setGame(data);setAnimating(sameGame)});
+   if(sameGame)await animateTiles(origins,pile,motion.current);
+   setAnimating(false);if(data.winners.length)setRunning(false)}
+   catch(e){if(controller.signal.aborted)return;setError(e instanceof Error?e.message:'Request failed');setRunning(false)}finally{lock.current=false;setBusy(false);setAnimating(false)}
  },[]);
  const step=useCallback(()=>{if(game&&!game.winners.length)void request(`/${game.id}/step`,{revision:game.revision,token:game.token})},[game,request]);
  useEffect(()=>{if(!running||busy||!game||game.winners.length)return;const timer=setTimeout(step,1800);return()=>clearTimeout(timer)},[running,busy,game,step]);
@@ -59,7 +63,7 @@ export default function Home(){
  <div className="flex flex-wrap items-center gap-3 sm:ml-auto sm:justify-end">
  <FieldGroup className="w-36 shrink-0"><Field><FieldLabel htmlFor="players" className="sr-only">Players</FieldLabel><NativeSelect className="w-36" id="players" value={players} disabled={busy||running} onChange={e=>setPlayers(Number(e.target.value))}>{[2,3,4,5,6,7,8].map(n=><NativeSelectOption key={n} value={n}>{n} players</NativeSelectOption>)}</NativeSelect></Field></FieldGroup>
  <Button variant="outline" disabled={busy} onClick={newGame}>New game</Button>
- <Button disabled={!game||!!game.winners.length} onClick={()=>setRunning(v=>!v)}>{running?'Pause':'Play'}</Button>
+ <Button disabled={!game||finished} onClick={()=>{const next=!running;setRunning(next);pauseMotion(motion.current,!next)}}>{running?'Pause':'Play'}</Button>
  <Button variant="outline" disabled={!game||busy||running||!!game.winners.length} onClick={step}>{animating?'Moving…':busy?'Thinking…':'Step'}</Button>
  </div>
  </header>
@@ -67,7 +71,7 @@ export default function Home(){
  {error&&<Alert variant="destructive"><AlertTitle>Simulation stopped</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
  {finished&&<Alert><AlertTitle>{game.winners.length===1?`Player ${game.winners[0]+1} wins`:`Tie: players ${game.winners.map(i=>i+1).join(', ')}`}</AlertTitle><AlertDescription>Start a new game to deal again.</AlertDescription></Alert>}
  <Card><CardHeader><CardTitle>Table</CardTitle><CardDescription data-draw-pile>{game?`${game.pile_count} tiles to draw · ${game.revision} turns played`:'Choose the number of players, then start a new game.'}</CardDescription>{game&&!finished&&<CardAction><Badge variant="secondary">Player {displayedTurn!+1}’s turn</Badge></CardAction>}</CardHeader><CardContent className="flex min-h-32 flex-wrap content-start gap-4">{game?.table.length?game.table.map((meld,meldIndex)=>{const signature=meld.join(',');const occurrence=meldOccurrences.get(signature)||0;meldOccurrences.set(signature,occurrence+1);const changed=!!previous&&oldMelds.filter(m=>m===signature).length<=occurrence;return <div className="meld-motion flex flex-wrap gap-1" data-changed={changed} key={`${signature}-${occurrence}`} aria-label={changed?'New or rearranged meld':'Meld'}>{layout.table[meldIndex]?.map(({id,key})=><Tile key={key} tileKey={key} id={id}/>)}</div>}):<p className="text-sm text-muted-foreground">Melds will appear here.</p>}</CardContent></Card>
- {game&&<><div className="grid gap-4 sm:grid-cols-2">{game.racks.map((rack,i)=><Card key={i} data-active={displayedTurn===i&&!finished} className="player-motion"><CardHeader><CardTitle>Player {i+1}</CardTitle><CardDescription>{rack.length} tiles · {game.opened[i]?'Opened':'Needs 30 to open'}</CardDescription><CardAction>{finished&&game.winners.includes(i)?<Badge variant="winner">Winner</Badge>:displayedTurn===i&&!finished?<Badge variant="playing">Playing</Badge>:null}</CardAction></CardHeader><CardContent className="flex flex-wrap gap-1">{layout.racks[i]?.map(({id,key})=><Tile key={key} tileKey={key} id={id}/>)}</CardContent></Card>)}</div></>}
+ {game&&<><div className="grid gap-4 sm:grid-cols-2">{game.racks.map((rack,i)=><Card key={i} data-rack={i} data-active={displayedTurn===i&&!finished} className="player-motion"><CardHeader><CardTitle>Player {i+1}</CardTitle><CardDescription>{rack.length} tiles · {game.opened[i]?'Opened':'Needs 30 to open'}</CardDescription><CardAction>{finished&&game.winners.includes(i)?<Badge variant="winner">Winner</Badge>:displayedTurn===i&&!finished?<Badge variant="playing">Playing</Badge>:null}</CardAction></CardHeader><CardContent className="flex flex-wrap gap-1">{layout.racks[i]?.map(({id,key})=><Tile key={key} tileKey={key} id={id}/>)}</CardContent></Card>)}</div></>}
 
  </main>
 }
