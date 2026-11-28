@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { Layers3, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
+import { Layers3, Pause, Play, Plus, RotateCcw, SkipForward } from "lucide-react";
 import {
   Empty,
   EmptyHeader,
@@ -229,11 +229,12 @@ export default function Home() {
             <EmptyMedia variant="icon">
               <Layers3 aria-hidden="true" />
             </EmptyMedia>
-            <EmptyTitle>No game started</EmptyTitle>
+            <EmptyTitle className="font-normal">No game started</EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
-            <Button disabled={busy} onClick={newGame}>
-              New game
+            <Button className="font-normal" disabled={busy} onClick={newGame}>
+              <Plus data-icon="inline-start" aria-hidden="true" />
+              New Game
             </Button>
           </EmptyContent>
         </Empty>

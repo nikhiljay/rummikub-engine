@@ -36,7 +36,7 @@ async function setup(page: Page) {
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page
-    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .getByRole("button", { name: /^(New game|Restart game)$/i })
     .and(page.locator(":enabled"))
     .click();
 }
@@ -105,7 +105,7 @@ test("reduced motion creates no overlays and scrolling cleans active flight", as
   await expect(page.locator(".move-cue")).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page
-    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .getByRole("button", { name: /^(New game|Restart game)$/i })
     .and(page.locator(":enabled"))
     .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
@@ -144,7 +144,7 @@ test("drawing animates only the new tile, not the existing rack", async ({ page 
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page
-    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .getByRole("button", { name: /^(New game|Restart game)$/i })
     .and(page.locator(":enabled"))
     .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
@@ -191,7 +191,7 @@ test("unchanged melds stay in place when solver order changes", async ({ page })
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page
-    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .getByRole("button", { name: /^(New game|Restart game)$/i })
     .and(page.locator(":enabled"))
     .click();
   await expect(page.locator(".meld-motion")).toHaveCount(2);
@@ -275,7 +275,7 @@ for (const { width, swap } of [
     );
     await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
     await page
-      .getByRole("button", { name: /^(New game|Restart game)$/ })
+      .getByRole("button", { name: /^(New game|Restart game)$/i })
       .and(page.locator(":enabled"))
       .click();
     await page.getByRole("button", { name: "Step", exact: true }).click();
@@ -460,7 +460,7 @@ test("neighboring melds shift while the fourth tile fills the opened space", asy
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page
-    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .getByRole("button", { name: /^(New game|Restart game)$/i })
     .and(page.locator(":enabled"))
     .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
@@ -520,7 +520,7 @@ test("tiles from one rack assemble together even when closing gaps", async ({ pa
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page
-    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .getByRole("button", { name: /^(New game|Restart game)$/i })
     .and(page.locator(":enabled"))
     .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
@@ -569,7 +569,7 @@ test("a run shifts as the fourth tile approaches without crossing it", async ({
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page
-    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .getByRole("button", { name: /^(New game|Restart game)$/i })
     .and(page.locator(":enabled"))
     .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();

@@ -12,7 +12,7 @@ test("deal, step, play, pause and mobile layout", async ({ page }, testInfo) => 
   for (const n of [2, 4, 8]) {
     await page.getByLabel("Players", { exact: true }).selectOption(String(n));
     await page
-      .getByRole("button", { name: /^(New game|Restart game)$/ })
+      .getByRole("button", { name: /^(New game|Restart game)$/i })
       .and(page.locator(":enabled"))
       .click();
     await expect(
@@ -71,7 +71,7 @@ test("move animation preserves duplicate tiles and honors reduced motion", async
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page
-    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .getByRole("button", { name: /^(New game|Restart game)$/i })
     .and(page.locator(":enabled"))
     .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
@@ -140,7 +140,7 @@ test("reorganization keeps existing tile identities while moving rack tiles", as
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page
-    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .getByRole("button", { name: /^(New game|Restart game)$/i })
     .and(page.locator(":enabled"))
     .click();
   await expect(page.locator("[data-tile-key]")).toHaveCount(12);
@@ -189,7 +189,7 @@ test("two melds travel sequentially, not simultaneously", async ({ page }) => {
   );
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page
-    .getByRole("button", { name: /^(New game|Restart game)$/ })
+    .getByRole("button", { name: /^(New game|Restart game)$/i })
     .and(page.locator(":enabled"))
     .click();
   await page.getByRole("button", { name: "Step", exact: true }).click();
