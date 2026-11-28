@@ -353,3 +353,61 @@ for (const { width, swap } of [
     await expect(page.locator(".meld-motion [data-tile-key]")).toHaveCount(11);
   });
 }
+
+test("neighboring melds shift together before a tile fills the opened space", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 900 });
+  const initial = {
+    id: "shift",
+    token: "demo",
+    racks: [[3, 12], [11]],
+    table: [
+      [0, 1, 2],
+      [13, 14, 15],
+      [26, 27, 28],
+    ],
+    opened: [true, true],
+    turn: 0,
+    revision: 0,
+    pile_count: 50,
+    winners: [],
+    action: "",
+    sets: 1,
+  };
+  await page.route("**/api/games", (r) => r.fulfill({ json: initial }));
+  await page.route("**/api/games/shift/step", (r) =>
+    r.fulfill({
+      json: {
+        ...initial,
+        racks: [[12], [11]],
+        table: [
+          [0, 1, 2, 3],
+          [13, 14, 15],
+          [26, 27, 28],
+        ],
+        turn: 1,
+        revision: 1,
+      },
+    }),
+  );
+  await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Step", exact: true }).click();
+  const shifting = page.locator(
+    '.flying-tile[data-flight="active"]:is([data-color="Blue"], [data-color="Black"])',
+  );
+  await expect(shifting).toHaveCount(6);
+  await expect(
+    page.locator('.flying-tile[data-flight="active"][aria-label="Red 4"]'),
+  ).toHaveCount(0);
+  const transforms = await shifting.evaluateAll((tiles) =>
+    tiles.map((tile) => getComputedStyle(tile).transform),
+  );
+  expect(new Set(transforms).size).toBe(1);
+  await expect(
+    page.locator('.flying-tile[data-flight="active"][aria-label="Red 4"]'),
+  ).toHaveCount(1);
+  await expect(page.locator(".flying-tile")).toHaveCount(0, { timeout: 10000 });
+  await expect(page.locator(".meld-motion [data-tile-key]")).toHaveCount(10);
+});

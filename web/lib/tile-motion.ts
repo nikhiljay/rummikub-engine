@@ -465,6 +465,7 @@ async function animateReorganization(
       if (target || parking) {
         const members = target ? pieces.filter((p) => p.group === target) : [];
         const assembled =
+          batch.every((p) => p.group === target) &&
           members.length > 0 &&
           members.every(
             (p) =>
@@ -528,10 +529,12 @@ async function animateReorganization(
       for (const candidate of pending) {
         const dx = candidate.target.left - candidate.current.left;
         const dy = candidate.target.top - candidate.current.top;
-        // Only move tiles together when their spacing remains exactly constant.
+        // A rigid table shift can span several melds. Keep rack-to-table plays
+        // grouped by meld, but do not serialize neighbors sliding together.
         const together = [...pending].filter(
           (p) =>
-            p.group === candidate.group &&
+            (p.group === candidate.group ||
+              (p.zone === "table" && p.group !== null && candidate.group !== null)) &&
             p.zone === candidate.zone &&
             Math.abs(p.target.left - p.current.left - dx) < 1 &&
             Math.abs(p.target.top - p.current.top - dy) < 1,
@@ -543,8 +546,7 @@ async function animateReorganization(
             ),
           )
         ) {
-          batch = together;
-          break;
+          if (!batch || together.length > batch.length) batch = together;
         }
       }
       if (batch) {
