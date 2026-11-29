@@ -1,0 +1,644 @@
+{
+  "summary": {
+    "2.0": {
+      "baseline": {
+        "completed": 33.333333333333336,
+        "seconds": 2.000612700555558
+      },
+      "current": {
+        "completed": 61.22222222222222,
+        "seconds": 1.673091138666665
+      }
+    },
+    "30.0": {
+      "baseline": {
+        "completed": 64,
+        "seconds": 3.664195693333315
+      },
+      "current": {
+        "completed": 64,
+        "seconds": 1.8423827000000428
+      }
+    }
+  },
+  "rows": [
+    {
+      "players": 2,
+      "seed": 42,
+      "budget": 2.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.45454545454545453,
+            0.5454545454545454
+          ],
+          "seconds": 1.481009073999985
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 34,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.4166666666666667,
+            0.5833333333333334
+          ],
+          "seconds": 2.0001790960000108
+        }
+      }
+    },
+    {
+      "players": 2,
+      "seed": 42,
+      "budget": 30.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.45454545454545453,
+            0.5454545454545454
+          ],
+          "seconds": 1.3895109850000154
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.45454545454545453,
+            0.5454545454545454
+          ],
+          "seconds": 3.6617474490000177
+        }
+      }
+    },
+    {
+      "players": 2,
+      "seed": 1042,
+      "budget": 2.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 52,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.5,
+            0.5
+          ],
+          "seconds": 2.0003266339999755
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 21,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.391304347826087,
+            0.6086956521739131
+          ],
+          "seconds": 2.0005306460000156
+        }
+      }
+    },
+    {
+      "players": 2,
+      "seed": 1042,
+      "budget": 30.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.5151515151515151,
+            0.48484848484848486
+          ],
+          "seconds": 2.3834850959999585
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.5151515151515151,
+            0.48484848484848486
+          ],
+          "seconds": 4.395282050999981
+        }
+      }
+    },
+    {
+      "players": 2,
+      "seed": 2042,
+      "budget": 2.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.4318181818181818,
+            0.5681818181818182
+          ],
+          "seconds": 1.538646010999969
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 35,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.4594594594594595,
+            0.5405405405405406
+          ],
+          "seconds": 2.0002583680000043
+        }
+      }
+    },
+    {
+      "players": 2,
+      "seed": 2042,
+      "budget": 30.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.4318181818181818,
+            0.5681818181818182
+          ],
+          "seconds": 1.5848308560000532
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.4318181818181818,
+            0.5681818181818182
+          ],
+          "seconds": 3.8927981389999786
+        }
+      }
+    },
+    {
+      "players": 4,
+      "seed": 42,
+      "budget": 2.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.11742424242424243,
+            0.39520202020202017,
+            0.19065656565656566,
+            0.29671717171717177
+          ],
+          "seconds": 1.0483815129999812
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 50,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.10576923076923077,
+            0.4391025641025641,
+            0.2371794871794872,
+            0.21794871794871795
+          ],
+          "seconds": 2.000238700999944
+        }
+      }
+    },
+    {
+      "players": 4,
+      "seed": 42,
+      "budget": 30.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.11742424242424243,
+            0.39520202020202017,
+            0.19065656565656566,
+            0.29671717171717177
+          ],
+          "seconds": 1.1049989420000657
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.11742424242424243,
+            0.39520202020202017,
+            0.19065656565656566,
+            0.29671717171717177
+          ],
+          "seconds": 2.751029897999956
+        }
+      }
+    },
+    {
+      "players": 4,
+      "seed": 1042,
+      "budget": 2.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.30303030303030304,
+            0.16666666666666666,
+            0.4166666666666667,
+            0.11363636363636363
+          ],
+          "seconds": 1.980070842000032
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 27,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.25862068965517243,
+            0.25862068965517243,
+            0.43103448275862066,
+            0.05172413793103448
+          ],
+          "seconds": 2.0009727930000736
+        }
+      }
+    },
+    {
+      "players": 4,
+      "seed": 1042,
+      "budget": 30.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.30303030303030304,
+            0.16666666666666666,
+            0.4166666666666667,
+            0.11363636363636363
+          ],
+          "seconds": 2.1215594580000925
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.30303030303030304,
+            0.16666666666666666,
+            0.4166666666666667,
+            0.11363636363636363
+          ],
+          "seconds": 3.6359025059999794
+        }
+      }
+    },
+    {
+      "players": 4,
+      "seed": 2042,
+      "budget": 2.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.23484848484848486,
+            0.20454545454545456,
+            0.3333333333333333,
+            0.22727272727272727
+          ],
+          "seconds": 1.1715482670000483
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 45,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.18085106382978725,
+            0.18085106382978725,
+            0.3829787234042553,
+            0.2553191489361702
+          ],
+          "seconds": 2.000323484999967
+        }
+      }
+    },
+    {
+      "players": 4,
+      "seed": 2042,
+      "budget": 30.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.23484848484848486,
+            0.20454545454545456,
+            0.3333333333333333,
+            0.22727272727272727
+          ],
+          "seconds": 1.3388555300000462
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.23484848484848486,
+            0.20454545454545456,
+            0.3333333333333333,
+            0.22727272727272727
+          ],
+          "seconds": 2.823665453999979
+        }
+      }
+    },
+    {
+      "players": 8,
+      "seed": 42,
+      "budget": 2.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 58,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.17083333333333334,
+            0.10416666666666667,
+            0.07083333333333333,
+            0.3541666666666667,
+            0.07083333333333333,
+            0.07083333333333333,
+            0.07083333333333333,
+            0.0875
+          ],
+          "seconds": 2.0004572950000465
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 29,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.13709677419354838,
+            0.07258064516129033,
+            0.07258064516129033,
+            0.3951612903225806,
+            0.07258064516129033,
+            0.10483870967741936,
+            0.04032258064516129,
+            0.10483870967741936
+          ],
+          "seconds": 2.00045420999993
+        }
+      }
+    },
+    {
+      "players": 8,
+      "seed": 42,
+      "budget": 30.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.17045454545454544,
+            0.10984848484848485,
+            0.07954545454545454,
+            0.3371212121212121,
+            0.06439393939393939,
+            0.0946969696969697,
+            0.06439393939393939,
+            0.07954545454545454
+          ],
+          "seconds": 2.169358449000015
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.17045454545454544,
+            0.10984848484848485,
+            0.07954545454545454,
+            0.3371212121212121,
+            0.06439393939393939,
+            0.0946969696969697,
+            0.06439393939393939,
+            0.07954545454545454
+          ],
+          "seconds": 4.521702129999994
+        }
+      }
+    },
+    {
+      "players": 8,
+      "seed": 1042,
+      "budget": 2.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 57,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.17372881355932204,
+            0.15677966101694915,
+            0.038135593220338986,
+            0.4788135593220339,
+            0.05508474576271186,
+            0.07203389830508475,
+            0.00423728813559322,
+            0.0211864406779661
+          ],
+          "seconds": 2.0003728230000206
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 30,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.1640625,
+            0.1328125,
+            0.0390625,
+            0.5078125,
+            0.0703125,
+            0.0390625,
+            0.0078125,
+            0.0390625
+          ],
+          "seconds": 2.001641864000021
+        }
+      }
+    },
+    {
+      "players": 8,
+      "seed": 1042,
+      "budget": 30.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.1553030303030303,
+            0.14015151515151514,
+            0.04924242424242424,
+            0.48863636363636365,
+            0.04924242424242424,
+            0.06439393939393939,
+            0.003787878787878788,
+            0.04924242424242424
+          ],
+          "seconds": 2.2118038360000583
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.1553030303030303,
+            0.14015151515151514,
+            0.04924242424242424,
+            0.48863636363636365,
+            0.04924242424242424,
+            0.06439393939393939,
+            0.003787878787878788,
+            0.04924242424242424
+          ],
+          "seconds": 3.3733901199999536
+        }
+      }
+    },
+    {
+      "players": 8,
+      "seed": 2042,
+      "budget": 2.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.0946969696969697,
+            0.07954545454545454,
+            0.4128787878787879,
+            0.03409090909090909,
+            0.03409090909090909,
+            0.07954545454545454,
+            0.20075757575757575,
+            0.06439393939393939
+          ],
+          "seconds": 1.8370077889999266
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 29,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.10483870967741936,
+            0.10483870967741936,
+            0.2661290322580645,
+            0.008064516129032258,
+            0.07258064516129033,
+            0.10483870967741936,
+            0.23387096774193547,
+            0.10483870967741936
+          ],
+          "seconds": 2.0009151420000535
+        }
+      }
+    },
+    {
+      "players": 8,
+      "seed": 2042,
+      "budget": 30.0,
+      "results": {
+        "current": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.0946969696969697,
+            0.07954545454545454,
+            0.4128787878787879,
+            0.03409090909090909,
+            0.03409090909090909,
+            0.07954545454545454,
+            0.20075757575757575,
+            0.06439393939393939
+          ],
+          "seconds": 2.2770411480000803
+        },
+        "baseline": {
+          "stage": "approximate",
+          "completed": 64,
+          "censored": 0,
+          "pending": false,
+          "probabilities": [
+            0.0946969696969697,
+            0.07954545454545454,
+            0.4128787878787879,
+            0.03409090909090909,
+            0.03409090909090909,
+            0.07954545454545454,
+            0.20075757575757575,
+            0.06439393939393939
+          ],
+          "seconds": 3.9222434929999963
+        }
+      }
+    }
+  ]
+}

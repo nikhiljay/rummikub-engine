@@ -216,8 +216,12 @@ def test_live_step_reuses_signed_plan_after_server_cache_loss(
         )
         .json()
     )
-    assert replayed["stage"] == "approximate"
-    assert replayed["probabilities"] == before["probabilities"]
+    assert replayed["stage"] == "exact"
+    assert replayed["probabilities"] == [0, 1]
+    assert replayed["completed"] == 0
+    assert evaluation.recorded_move(
+        step(state, expected, False), binding="test:1", cursor=replayed["cursor"]
+    )[0]
 
 
 def test_slow_forecast_can_rebase_across_multiple_expected_turns(simple_engine):
@@ -285,8 +289,8 @@ def test_interactive_forecast_only_searches_real_next_move(simple_engine):
     assert "Not perfect play" in result["label"]
 
 
-def test_interactive_forecast_does_not_resume_completed_batch(simple_engine):
-    state = position(((9, 10, 11, 0), (22, 23, 24)))
+def test_interactive_forecast_reuses_completed_batch_after_agreement(simple_engine):
+    state = position(((9, 10, 11, 0), (22, 23, 24, 13), (35, 36, 37)))
     before = evaluation.forecast(state, binding="fast:0", fast=True, seconds=3)
     move, _ = policy.engine_move(state)
     result = evaluation.forecast(
@@ -295,6 +299,33 @@ def test_interactive_forecast_does_not_resume_completed_batch(simple_engine):
     assert result["probabilities"] == before["probabilities"]
     assert result["completed"] == before["completed"]
     assert not result["pending"]
+    assert len(simple_engine) == 2
+
+
+def test_interactive_discards_completed_batch_when_next_policy_disagrees(monkeypatch):
+    state = position(((9, 10, 11, 0), (22, 23, 24), (35, 36, 37)))
+    after = step(state, fast_move(state), False)
+    calls = []
+
+    def choose(state):
+        calls.append(state.turn)
+        return (None if state.turn == 1 else fast_move(state)), {}
+
+    monkeypatch.setattr(evaluation, "engine_move", choose)
+    before = evaluation.forecast(state, binding="diverge:0", fast=True, seconds=3)
+    assert before["probabilities"][1] > 0.95
+    # Even after an instance change, trust the projected decision in the signed
+    # token rather than rerunning a time-bounded continuation search.
+    monkeypatch.setattr(evaluation, "forecast_move", lambda *a, **kw: None)
+    result = evaluation.forecast(
+        after, binding="diverge:1", fast=True, cursor=before["cursor"], seconds=0
+    )
+    assert result["pending"] and result["completed"] == 0
+    assert result["probabilities"] is None
+    assert calls == [0, 1]
+    assert evaluation.recorded_move(
+        after, binding="diverge:1", cursor=result["cursor"]
+    ) == (True, None)
 
 
 def test_interactive_forecast_resumes_if_budget_expires_before_first_game(
@@ -324,8 +355,10 @@ def test_interactive_uncertainty_does_not_call_sample_unanimity_certainty(
 
 def test_interactive_proven_next_move_win_is_not_regularized(simple_engine):
     state = position(((9, 10, 11), (22, 23, 24)))
-    result = evaluation.forecast(state, binding="certain:0", fast=True, seconds=3)
+    result = evaluation.forecast(state, binding="certain:0", fast=True, seconds=0)
     assert result["stage"] == "exact"
+    assert not result["pending"]
+    assert result["completed"] == 0
     assert result["probabilities"] == [1, 0]
     found, move = evaluation.recorded_move(
         state, binding="certain:0", cursor=result["cursor"]
@@ -346,3 +379,18 @@ def test_one_completed_simulation_is_not_enough_to_publish(simple_engine):
     )
     assert result["pending"]
     assert result["probabilities"] is None
+
+
+def test_older_offline_cursor_can_resume_without_projected_moves(simple_engine):
+    from rummikub.tokens import sign_evaluation
+
+    state = position(((9, 10, 11, 0), (22, 23, 24)))
+    initial = evaluation.forecast(state, binding="legacy:0", seconds=0)
+    old = read_evaluation(initial["cursor"])
+    old.pop("projected")
+    old["estimator_version"] = 2
+    result = evaluation.forecast(
+        state, binding="legacy:0", cursor=sign_evaluation(old), seconds=3
+    )
+    assert result["stage"] == "engine"
+    assert result["probabilities"] == [0, 1]

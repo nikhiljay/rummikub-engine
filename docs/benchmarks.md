@@ -187,3 +187,50 @@ A separate latency probe cleared the live-policy cache per position: nine initia
 positions (2/4/8 players, seeds 1/42/1000) plus the dense-table regression all
 returned in one request, 0.377–2.005s, completing 40–64 simulations. Lower-level
 caches may be warm. See `engine/benchmarks/spectator-latency-v2.json`.
+
+### Cold rollout throughput and coherent continuation — 2026-11-29
+
+A fixed suite of nine initial deals (2, 4, and 8 players, seeds 42, 1042, 2042)
+compared commit `bb51a7b` with the indexed borrowed-tile search and reduced
+continuation serialization. Each measurement used a fresh process and the
+same dependency versions. The 30-second budget is only a way to let all
+64 samples complete for the comparison.
+
+| Measurement | Baseline | New |
+|---|---:|---:|
+| Mean simulations completed in the 2-second request | 33.3 | 61.2 |
+| Mean runtime at 64 completed simulations | 3.664s | 1.842s |
+| Positions reaching all 64 within the 2-second request | 0/9 | 6/9 |
+
+For all nine positions, the fixed-64 probability vectors matched exactly.
+The speedup allows more samples within the same request budget; it does not
+by itself show better-calibrated odds or stronger live play. These timings
+are local and exclude transport. See `engine/benchmarks/forecast-throughput-20261129.json`.
+
+From the repository root, with engine dependencies installed:
+
+```sh
+mkdir -p /tmp/rummikub-bb51a7b
+git archive bb51a7b engine | tar x -C /tmp/rummikub-bb51a7b
+cd engine
+uv run python -m benchmarks.forecast_throughput \
+  --baseline-dir /tmp/rummikub-bb51a7b/engine
+```
+
+The continuation now checks whether the engine's next decision agrees with
+the simulation's recorded projected decision before carrying an estimate
+forward. A divergent decision requires a new estimate. An authenticated
+game-ending move returns an exact result with no simulated samples.
+
+A separate diagnostic selected one mid/late-game checkpoint per deal in 12
+four-player deals, seeds 20260–20271, before observing outcomes. Both versions
+used the current fast rollout implementation, 64 simulations, and the same
+cached root engine decision. The live and projected next states differed in
+8/12 cases (including cases where tile count agreed but layout differed). Mean
+multiclass Brier score was nearly unchanged: 0.6278 baseline, 0.6281 corrected.
+The corrected estimate did better on seed 20267 (0.3882 → 0.0007) and worse
+on seed 20268 (0.6447 → 1.1430). The change corrects what the odds are
+conditioned on, not the approximation of all later moves. A single observed
+outcome per checkpoint, short fixed seed range, and a time-bounded reference
+policy do not establish calibration. See `engine/benchmarks/continuation-20260.json`;
+reproduce with `uv run python -m benchmarks.continuation` from `engine/`.

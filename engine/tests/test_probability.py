@@ -126,3 +126,26 @@ def test_estimate_deadline_reports_unattempted_instead_of_fake_losses():
     assert result["completed"] == result["censored"] == 0
     terminal = State(((), (1,)), (), opened=(True, True))
     assert estimate(terminal, seconds=0)["probabilities"] == [1, 0]
+
+
+def test_borrowed_pattern_index_matches_full_scan():
+    from random import Random
+
+    from rummikub.probability import available_patterns, borrowed_patterns
+    from rummikub.rules import DECK
+
+    rng = Random(191)
+    for jokers in range(3):
+        for _ in range(20):
+            rack = tuple(
+                sorted(rng.sample(DECK[:-2] * 2, rng.randrange(25)) + [52] * jokers)
+            )
+            counts = Counter(rack)
+            for tile in (*rng.sample(range(52), 5), rng.randrange(52), 52):
+                combined = tuple(sorted((*rack, tile)))
+                expected = tuple(
+                    m
+                    for m in available_patterns(combined)
+                    if Counter(m) - counts == Counter({tile: 1})
+                )
+                assert borrowed_patterns(rack, tile) == expected

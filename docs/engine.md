@@ -47,8 +47,8 @@ a cached 25ms MILP check for an immediate winning rearrangement. Timeouts are
 inconclusive; only a feasible complete rack clearance overrides the fast move.
 The two-second soft budget includes the root search. A search or single rollout
 move can overrun it. After the budget, at least eight completed games are required
-before returning a number. Otherwise the cursor resumes work. Completed batches stay fixed across
-the recorded non-drawing move.
+before returning a number. Otherwise the cursor resumes work. If the verified next
+move ends the game, the prediction is exact immediately and requires no simulations.
 
 The response identifies `stage` (`approximate`, `calculating`, `exact`, or
 `unavailable`), `pending`, sample counts, and `cursor`. The tooltip explicitly
@@ -63,10 +63,12 @@ the game are exact and are not regularized.
 
 Signed cursors retain the actual root engine decision. The viewer sends it with
 `/step`; the server verifies its signature, game, revision, position and legality
-before executing it. The completed estimate survives that predicted non-drawing
-move without resampling. Draws or moves beyond the recorded engine horizon require
-a new estimate, which can differ because of the approximate continuation policy.
-Fast rollout decisions are never supplied as recorded live engine plans.
+before executing it. A completed estimate survives a predicted non-drawing move
+only if the new root's live engine move reaches the same next state as the rollout
+policy used in those simulations. The signed cursor records that projected move
+so a cold server can compare with what was actually simulated. If the moves
+diverge, or a draw changes the conditioned position, a new estimate is computed.
+A rollout decision alone is never supplied as a recorded live engine plan.
 
 The original full-engine evaluator remains available to offline callers via
 `forecast(..., fast=False)`. It requires at least four completed games and preserves
@@ -107,7 +109,10 @@ metadata with the policy, candidate count, completed worlds, elapsed time and
 selected probabilities when available.
 
 Rollouts use cached rack plans and local single-tile rearrangements, not recursive
-strategic search or full MILP rearrangements. This approximation, the bounded
+strategic search or full MILP rearrangements. Borrowing a natural tile from the
+table only checks natural groups and runs containing that tile instead of scanning
+every shape. The indexed path preserves the feasible melds and their ordering,
+including duplicate-rack and joker cases. This approximation, the bounded
 candidate set, limited samples and selection bias all limit strength. Spectator
 badges continue to use known racks and shuffled draws; they are distinct from the
 acting player's hidden-information decision estimates.

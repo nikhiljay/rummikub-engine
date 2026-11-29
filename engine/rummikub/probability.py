@@ -57,6 +57,59 @@ def available_patterns(tiles):
     return tuple(sorted(found, key=pattern_order().__getitem__))
 
 
+@lru_cache(1)
+def natural_shapes_by_tile():
+    """Index natural groups and runs once for the borrowed-tile search."""
+    index = [[] for _ in range(52)]
+    for shape, required in natural_shapes():
+        for tile in shape:
+            index[tile].append((shape, required))
+    return index
+
+
+@lru_cache(32768)
+def borrowed_patterns(tiles, tile):
+    """Feasible melds that actually need the one table tile being borrowed."""
+    mask = sum(1 << t for t in set(tiles) if t != 52)
+    jokers = min(2, tiles.count(52))
+    if tile == 52:
+        # Spending fewer jokers wouldn't free a tile from the original rack.
+        if jokers == 2:
+            return ()
+        mask_with_borrow = mask
+        shapes = natural_shapes()
+        max_jokers = jokers + 1
+    else:
+        # No natural meld uses any natural tile more than once.
+        borrowed_bit = 1 << tile
+        if mask & borrowed_bit:
+            return ()
+        mask_with_borrow = mask | borrowed_bit
+        shapes = natural_shapes_by_tile()[tile]
+        max_jokers = jokers
+
+    found = set()
+    for shape, required in shapes:
+        missing = (required & ~mask_with_borrow).bit_count()
+        if missing > max_jokers:
+            continue
+        present = tuple(t for t in shape if mask_with_borrow & (1 << t))
+        if tile == 52:
+            swap_candidates = present
+            extra_counts = (max_jokers - missing,)
+        else:
+            # The borrowed natural tile must be present, not covered by a joker.
+            swap_candidates = tuple(t for t in present if t != tile)
+            extra_counts = range(max_jokers - missing + 1)
+        for extra in extra_counts:
+            for replaced in combinations(swap_candidates, extra):
+                found.add(
+                    tuple(t for t in present if t not in replaced)
+                    + (52,) * (missing + extra)
+                )
+    return tuple(sorted(found, key=pattern_order().__getitem__))
+
+
 @lru_cache(32768)
 def rack_plan(tiles):
     """Reuse rack-only work across turns, worlds and candidate continuations."""
@@ -130,12 +183,10 @@ def rollout_move(table, tiles, opened):
     # Reuse a removable table tile to complete a new rack meld, including run splits.
     for i, meld in enumerate(table):
         for tile, pieces in removable(meld):
-            combined = tuple(sorted((*tiles, tile)))
-            for new_meld in available_patterns(combined):
-                need = Counter(new_meld) - rack
-                if need != Counter({tile: 1}):
-                    continue
-                left = tuple(sorted((Counter(combined) - Counter(new_meld)).elements()))
+            for new_meld in borrowed_patterns(tiles, tile):
+                remaining = rack.copy()
+                remaining[tile] += 1
+                left = tuple(sorted((remaining - Counter(new_meld)).elements()))
                 candidate = finish_melds(
                     table[:i] + table[i + 1 :] + pieces + (new_meld,), left
                 )

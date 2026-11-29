@@ -20,7 +20,7 @@ from .tokens import read_evaluation, sign_evaluation
 SAMPLES = 8
 INTERACTIVE_SAMPLES = 64
 MIN_INTERACTIVE_SAMPLES = 8
-ESTIMATOR_VERSION = 2
+ESTIMATOR_VERSION = 3
 TURN_LIMIT = 400
 
 
@@ -75,6 +75,15 @@ def recorded_move(state, *, binding, cursor):
     return True, move
 
 
+def move_plan(state, move):
+    return dict(
+        move=move,
+        next_position=position_key(step(state, move, False))
+        if move is not None or not state.pile
+        else None,
+    )
+
+
 def forecast(
     state, *, binding, cursor=None, seconds=2.0, initialize_only=False, fast=False
 ):
@@ -102,6 +111,7 @@ def forecast(
         or (fast and job.get("estimator_version") != ESTIMATOR_VERSION)
     ):
         job = None
+    replacement_plan = None
     if job:
         path = prefix_path(job, origin, binding)
         if job["binding"] == binding and path is None:
@@ -110,23 +120,42 @@ def forecast(
             # A draw or unpredicted move changes the conditioned position.
             job = None
         elif path:
-            # Evaluation requests can lag several live moves. Preserve the whole
-            # recorded prefix, not just an immediately preceding revision.
-            if job["world"] is not None:
-                world = restore(job["world"])
-                for source, plan in path:
-                    if position_key(world) == source:
-                        move = (
-                            tuple(tuple(m) for m in plan["move"])
-                            if plan["move"]
-                            else None
-                        )
-                        world = step(world, move, False)
-                        job["turns"] += 1
-                job["world"] = asdict(world)
-            job.update(origin=origin, binding=binding)
-            if fast:
-                job["prefix_depth"] += len(path)
+            if fast and origin not in job["prefix"]:
+                # Old samples reached this common no-draw state under the fast
+                # continuation. They remain valid only if its next move agrees
+                # with the live engine we promise to use at the new root.
+                predicted_plan = job["projected"].get(origin)
+                actual, _ = engine_move(state)
+                replacement_plan = move_plan(state, actual)
+                predicted = None
+                if predicted_plan is not None and predicted_plan["move"] is not None:
+                    predicted = tuple(tuple(m) for m in predicted_plan["move"])
+                unknown_projection = job["index"] > 0 and predicted_plan is None
+                changed_projection = predicted_plan is not None and step(
+                    state, predicted, False
+                ) != step(state, actual, False)
+                if unknown_projection or changed_projection:
+                    job = None
+                else:
+                    job["prefix"][origin] = replacement_plan
+            if job is not None:
+                # Evaluation requests can lag several live moves. Preserve the whole
+                # recorded prefix, not just an immediately preceding revision.
+                if job["world"] is not None:
+                    world = restore(job["world"])
+                    for source, plan in path:
+                        if position_key(world) == source:
+                            move = (
+                                tuple(tuple(m) for m in plan["move"])
+                                if plan["move"]
+                                else None
+                            )
+                            world = step(world, move, False)
+                            job["turns"] += 1
+                    job["world"] = asdict(world)
+                job.update(origin=origin, binding=binding)
+                if fast:
+                    job["prefix_depth"] += len(path)
     fresh = job is None
     if fresh:
         job = dict(
@@ -139,7 +168,8 @@ def forecast(
             index=0,
             turns=0,
             world=None,
-            prefix={},
+            prefix={origin: replacement_plan} if replacement_plan is not None else {},
+            projected={},
             prefix_open=True,
             totals=[0.0] * len(state.racks),
             completed=0,
@@ -156,26 +186,47 @@ def forecast(
         and not (fresh and initialize_only)
     ):
         move, _ = engine_move(state)
-        job["prefix"][origin] = dict(
-            move=move,
-            next_position=position_key(step(state, move, False))
-            if move is not None or not state.pile
-            else None,
+        job["prefix"][origin] = move_plan(state, move)
+    root_plan = job["prefix"].get(origin)
+    if fast and root_plan and root_plan["next_position"] is not None:
+        root_move = root_plan["move"]
+        certain = winners(
+            step(
+                state, tuple(tuple(m) for m in root_move) if root_move else None, False
+            )
         )
+        if certain:
+            # The root move ends the game without a draw. Do not run identical
+            # simulated games or gate a proven result on the sample minimum.
+            job["finished"] = True
+            return dict(
+                probabilities=[
+                    1 / len(certain) if i in certain else 0
+                    for i in range(len(state.racks))
+                ],
+                completed=0,
+                censored=0,
+                stage="exact",
+                pending=False,
+                cursor=sign_evaluation(job),
+                engine_completed=0,
+                engine_target=target,
+                label="The recorded engine move ends the game; result is exact if that move is played.",
+            )
     deadline = (
         start
         if (fresh and initialize_only) or (fast and job.get("finished", False))
         else start + seconds
     )
+    world = restore(job["world"]) if job["world"] is not None else None
+    canonical_pile = sorted(state.pile)
     while job["index"] < target and monotonic() < deadline:
-        if job["world"] is None:
+        if world is None:
             # The same draw samples before/after an expected non-drawing move.
-            pile = sorted(state.pile)
+            pile = canonical_pile.copy()
             Random(job["index"]).shuffle(pile)
             world = replace(state, pile=tuple(pile))
             job["world_start_depth"] = job.get("prefix_depth", 0)
-        else:
-            world = restore(job["world"])
         won = winners(world)
         if won or job["turns"] >= TURN_LIMIT:
             if won:
@@ -186,10 +237,14 @@ def forecast(
                 job["censored"] += 1
             job["index"] += 1
             job["turns"] = 0
-            job["world"] = None
+            world = None
             continue
-        world_key = position_key(world)
+        # All signed decisions are on the common no-draw prefix. Once this
+        # world draws, it cannot match any of those positions.
+        world_key = position_key(world) if len(world.pile) == len(state.pile) else None
         planned = job["prefix"].get(world_key)
+        if fast and world_key is not None and planned is None:
+            planned = job["projected"].get(world_key)
         if planned is not None:
             move = tuple(tuple(m) for m in planned["move"]) if planned["move"] else None
         elif fast:
@@ -200,6 +255,16 @@ def forecast(
         else:
             move, _ = engine_move(world)
         after = step(world, move, False)
+        if (
+            fast
+            and planned is None
+            and world_key is not None
+            and root_plan
+            and world_key == root_plan["next_position"]
+        ):
+            # Keep the decision the simulations actually used, even if the
+            # tactical solver later sees a different timing/caching outcome.
+            job["projected"][world_key] = {"move": move}
         if not fast and job["index"] == 0 and job["prefix_open"]:
             job["prefix"][world_key] = dict(
                 move=move,
@@ -210,8 +275,10 @@ def forecast(
             if move is None and world.pile:
                 job["prefix_open"] = False
         world = after
-        job["world"] = asdict(world)
         job["turns"] += 1
+    # Scipy and pure-Python forecasting work on tuples; serialize only once
+    # when persisting the in-flight world across requests.
+    job["world"] = asdict(world) if world is not None else None
     expected = job["prefix"].get(origin, {})
     job["expected_move"] = expected.get("move")
     job["next_position"] = expected.get("next_position")
@@ -225,20 +292,11 @@ def forecast(
     )
     if fast and not pending:
         job["finished"] = True
-    certain = None
-    root_plan = job["prefix"].get(origin)
-    if fast and root_plan and (root_plan["move"] is not None or not state.pile):
-        root_move = (
-            tuple(tuple(m) for m in root_plan["move"])
-            if root_plan["move"] is not None
-            else None
-        )
-        certain = winners(step(state, root_move, False)) or None
     if refined:
         probabilities = [v / job["completed"] for v in job["totals"]]
         completed, censored = job["completed"], job["censored"]
         label = "Engine-play estimate: visible racks, sampled future draws, all players use the live engine policy. Limited samples; not perfect play or calibrated odds."
-        if fast and not certain:
+        if fast:
             # Two uniform pseudo-outcomes express finite-sample uncertainty.
             # This is a statistical prior, not smoothing against earlier turns.
             prior = 2.0 / len(state.racks)
@@ -247,11 +305,6 @@ def forecast(
             ]
         if fast:
             label = f"Approximate win chance from {completed} completed simulations: the engine’s next move, then faster play with checks for immediate wins. Includes sampling uncertainty. Not perfect play or calibrated odds."
-        if certain:
-            probabilities = [
-                1 / len(certain) if i in certain else 0 for i in range(len(state.racks))
-            ]
-            label = "The recorded engine move ends the game; result is exact if that move is played."
         if censored:
             label += " Conditional on completed games."
     else:
@@ -268,7 +321,7 @@ def forecast(
         probabilities=probabilities,
         completed=completed,
         censored=censored,
-        stage=("exact" if certain else "approximate" if fast else "engine")
+        stage=("approximate" if fast else "engine")
         if refined
         else "calculating"
         if pending
