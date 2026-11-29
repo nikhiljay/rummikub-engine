@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -19,6 +20,7 @@ export function WinProbabilityChart({
   pending,
   samples,
   revision,
+  stale = false,
 }: {
   players: number;
   probabilities?: number[] | null;
@@ -26,30 +28,44 @@ export function WinProbabilityChart({
   pending: boolean;
   samples?: number;
   revision: number;
+  stale?: boolean;
 }) {
   const values = probabilities?.length === players ? probabilities : undefined;
-  const description = exact
-    ? "Exact for this position"
-    : values
-      ? samples
-        ? `Estimated from ${samples} completed simulations`
-        : "Simulated estimates"
-      : pending
-        ? "Simulating this position…"
-        : "No estimate for this position";
+  const description = stale
+    ? pending
+      ? "Previous position · updating…"
+      : "Previous position · current estimate unavailable"
+    : exact
+      ? "Exact for this position"
+      : values
+        ? samples
+          ? pending
+            ? `Refining · ${samples} completed simulations`
+            : `Estimated from ${samples} completed simulations`
+          : "Simulated estimates"
+        : pending
+          ? "Simulating this position…"
+          : "No estimate for this position";
 
   return (
     <Card
       role="region"
       aria-labelledby="win-chances-heading"
       data-forecast-revision={revision}
+      data-forecast-stale={stale}
+      aria-busy={pending}
     >
       <CardHeader className="gap-1">
         <CardTitle id="win-chances-heading">Win chances</CardTitle>
         <CardDescription className="truncate">{description}</CardDescription>
       </CardHeader>
       <CardContent>
-        <ul className="grid grid-cols-2 gap-x-5 gap-y-3 md:gap-x-8">
+        <ul
+          className={cn(
+            "grid grid-cols-2 gap-x-5 gap-y-3 md:gap-x-8 transition-opacity duration-500 motion-reduce:transition-none",
+            stale ? "opacity-60" : "opacity-100",
+          )}
+        >
           {Array.from({ length: players }, (_, player) => {
             const value = values?.[player];
             const label = `Player ${player + 1}`;
@@ -69,11 +85,20 @@ export function WinProbabilityChart({
                   aria-valuenow={
                     value === undefined ? undefined : Number((value * 100).toFixed(2))
                   }
-                  aria-valuetext={value === undefined ? undefined : percent}
+                  aria-valuetext={
+                    value === undefined
+                      ? undefined
+                      : stale
+                        ? `${percent}, previous position`
+                        : percent
+                  }
                 >
                   {value !== undefined && (
                     <div
-                      className="absolute inset-0 origin-left rounded-full bg-primary transition-transform duration-300 ease-out motion-reduce:transition-none"
+                      className={cn(
+                        "absolute inset-0 origin-left rounded-full transition-[transform,background-color] duration-700 ease-in-out motion-reduce:transition-none",
+                        stale ? "bg-muted-foreground" : "bg-primary",
+                      )}
                       style={{ transform: `scaleX(${value})` }}
                       aria-hidden="true"
                     />

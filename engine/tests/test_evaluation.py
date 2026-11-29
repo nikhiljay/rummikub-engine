@@ -394,3 +394,36 @@ def test_older_offline_cursor_can_resume_without_projected_moves(simple_engine):
     )
     assert result["stage"] == "engine"
     assert result["probabilities"] == [0, 1]
+
+
+def test_progressive_batches_accumulate_and_stop_without_resampling(
+    simple_engine, monkeypatch
+):
+    state = deal(42)
+    cursor = None
+    for count in (8, 16, 32, 64, 128):
+        result = evaluation.forecast(
+            state,
+            binding="progress:0",
+            fast=True,
+            progressive=True,
+            cursor=cursor,
+            seconds=10,
+        )
+        assert result["completed"] == count
+        assert result["pending"] == (count < 128)
+        assert sum(result["probabilities"]) == pytest.approx(1)
+        cursor = result["cursor"]
+    assert len(simple_engine) == 1
+    repeated = evaluation.forecast(
+        state,
+        binding="progress:0",
+        fast=True,
+        progressive=True,
+        cursor=cursor,
+    )
+    assert repeated["probabilities"] == result["probabilities"]
+    assert repeated["completed"] == 128
+    monkeypatch.setattr(evaluation, "INTERACTIVE_SAMPLES", 128)
+    single = evaluation.forecast(state, binding="single:0", fast=True, seconds=10)
+    assert single["probabilities"] == result["probabilities"]

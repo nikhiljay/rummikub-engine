@@ -129,6 +129,7 @@ def probabilities(id: str, request: EvaluationRequest):
             binding=f"{id}:{revision}",
             cursor=request.cursor,
             fast=True,
+            progressive=True,
         )
     except ValueError as e:
         raise HTTPException(422, str(e)) from e

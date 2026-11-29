@@ -60,7 +60,8 @@ def test_probability_endpoint_uses_authenticated_revision():
     response = client.post(url, json={"token": game["token"], "revision": 0})
     assert response.status_code == 200
     assert sum(response.json()["probabilities"]) == pytest.approx(1)
-    assert not response.json()["pending"]
+    assert response.json()["pending"]
+    assert response.json()["completed"] == 8
     assert response.json()["stage"] == "approximate"
     assert response.json()["revision"] == 0
     assert (

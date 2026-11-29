@@ -19,7 +19,7 @@ Estimates are simulated, not calibrated human win probabilities. They assume uni
 
 [DP research](https://arxiv.org/abs/1604.07553) offers a rank-based alternative. [RummySolver](https://github.com/vxirau/RummySolver) is another integration candidate. Neither has been installed or runtime-benchmarked here. The current independent exhaustive implementation is the correctness oracle for future acceleration.
 
-Large real-game tables can be intractable with the legacy `/analyze` reference generator. Do not expose that synchronous API publicly: it has no execution deadline, authentication, or job queue. Larger paired benchmarks, latency distributions and diagnostic calibration bins are available in [benchmarks.md](benchmarks.md). Independent solver cross-checks, demonstrated superiority, calibrated spectator probabilities and a Next.js bar chart remain unfinished. Keep fitting and evaluation seeds separate.
+Large real-game tables can be intractable with the legacy `/analyze` reference generator. Do not expose that synchronous API publicly: it has no execution deadline, authentication, or job queue. Larger paired benchmarks, latency distributions and diagnostic calibration bins are available in [benchmarks.md](benchmarks.md). Independent solver cross-checks, demonstrated superiority, calibrated spectator probabilities remain unfinished. Keep fitting and evaluation seeds separate.
 
 Future layers: bounded solver workers; history-conditioned beliefs; information-set MCTS; self-play networks. Camera recognition should emit the same structured position with confidence and require human correction before analysis.
 
@@ -41,14 +41,20 @@ The personal Vercel project is `rummikub-engine`, connected to `nikhiljay/rummik
 
 `POST /games/{id}/probabilities` accepts the signed snapshot, revision, and an
 optional signed evaluation `cursor`. Interactive forecasts search the next move
-with the live engine, then simulate up to 64 games with the fast restricted
-rollout policy. During the next round, players holding at most eight tiles also get
+with the live engine, then progressively simulate up to 128 games with the fast
+restricted rollout policy. During the next round, players holding at most eight tiles also get
 a cached 25ms MILP check for an immediate winning rearrangement. Timeouts are
 inconclusive; only a feasible complete rack clearance overrides the fast move.
 The two-second soft budget includes the root search. A search or single rollout
 move can overrun it. After the budget, at least eight completed games are required
 before returning a number. Otherwise the cursor resumes work. If the verified next
 move ends the game, the prediction is exact immediately and requires no simulations.
+
+The first response targets eight completed games, then subsequent responses target
+16, 32, 64, and 128 in total. The same accumulated outcomes are retained, rather
+than restarting each batch. A response can have both numeric probabilities and
+`pending: true`. This increases sampling evidence, not search depth; the rollout
+policy stays the same. Refinement stops at the target or when the position changes.
 
 The response identifies `stage` (`approximate`, `calculating`, `exact`, or
 `unavailable`), `pending`, sample counts, and `cursor`. The tooltip explicitly
@@ -128,3 +134,14 @@ strategic win credit was 3/4 versus 2/4 for greedy; four-player win credit was
 1/4 for both. Mean strategic decision time was 0.54s and 0.39s respectively on
 the local machine. These are only two deals and one deal with seat rotation,
 not independent large samples, and do not establish a statistically reliable gain.
+
+
+### Progressive chart display
+
+The chart animates numeric updates over 700ms and honors reduced motion. While a
+new position has no numeric estimate, it retains the nearest earlier estimate in
+the same game, grayed out and explicitly marked as belonging to the previous
+position. Fresh partial estimates restore normal styling while refinement
+continues. History never uses a future position's odds; new games start empty.
+Changing position cancels the obsolete browser request. A response for an old
+revision cannot replace the current revision's analysis.

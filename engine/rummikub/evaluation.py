@@ -20,7 +20,7 @@ from .tokens import read_evaluation, sign_evaluation
 SAMPLES = 8
 INTERACTIVE_SAMPLES = 64
 MIN_INTERACTIVE_SAMPLES = 8
-ESTIMATOR_VERSION = 3
+ESTIMATOR_VERSION = 4
 TURN_LIMIT = 400
 
 
@@ -85,10 +85,17 @@ def move_plan(state, move):
 
 
 def forecast(
-    state, *, binding, cursor=None, seconds=2.0, initialize_only=False, fast=False
+    state,
+    *,
+    binding,
+    cursor=None,
+    seconds=2.0,
+    initialize_only=False,
+    fast=False,
+    progressive=False,
 ):
     start = monotonic()
-    target = INTERACTIVE_SAMPLES if fast else SAMPLES
+    target = 128 if fast and progressive else INTERACTIVE_SAMPLES if fast else SAMPLES
     won = winners(state)
     if won:
         return dict(
@@ -108,6 +115,7 @@ def forecast(
     job = read_evaluation(cursor) if cursor else None
     if job and (
         job.get("fast", False) != fast
+        or job.get("progressive", False) != progressive
         or (fast and job.get("estimator_version") != ESTIMATOR_VERSION)
     ):
         job = None
@@ -162,6 +170,7 @@ def forecast(
             origin=origin,
             binding=binding,
             fast=fast,
+            progressive=progressive,
             estimator_version=ESTIMATOR_VERSION,
             prefix_depth=0,
             world_start_depth=0,
@@ -220,7 +229,9 @@ def forecast(
     )
     world = restore(job["world"]) if job["world"] is not None else None
     canonical_pile = sorted(state.pile)
-    while job["index"] < target and monotonic() < deadline:
+    # Return a small first batch, then double accumulated evidence per response.
+    batch_target = min(target, max(8, job["index"] * 2)) if progressive else target
+    while job["index"] < batch_target and monotonic() < deadline:
         if world is None:
             # The same draw samples before/after an expected non-drawing move.
             pile = canonical_pile.copy()
@@ -282,12 +293,12 @@ def forecast(
     expected = job["prefix"].get(origin, {})
     job["expected_move"] = expected.get("move")
     job["next_position"] = expected.get("next_position")
-    # Interactive estimates finish after the budget once at least eight games completed.
+    # One-shot estimates can finish after eight games; progressive jobs keep sampling.
     # Resume when the minimum evidence requirement has not been reached.
     pending = job["index"] < target and not (
-        fast and job["completed"] >= MIN_INTERACTIVE_SAMPLES
+        fast and not progressive and job["completed"] >= MIN_INTERACTIVE_SAMPLES
     )
-    refined = not pending and job["completed"] >= (
+    refined = (progressive or not pending) and job["completed"] >= (
         MIN_INTERACTIVE_SAMPLES if fast else 4
     )
     if fast and not pending:

@@ -1,4 +1,5 @@
 "use client";
+import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Spinner } from "@/components/ui/spinner";
@@ -158,6 +159,8 @@ export default function Home() {
         );
         layoutRef.current = nextLayout;
         current.current = data;
+        estimateAbort.current?.abort();
+        setEstimating(false);
         flushSync(() => {
           setPrevious(sameGame ? before : null);
           setLayout(nextLayout);
@@ -320,13 +323,27 @@ export default function Home() {
   const winEstimate = displayedGame
     ? estimates[`${displayedGame.id}:${displayedGame.revision}`]
     : undefined;
+  const previousNumericEstimate = displayedGame
+    ? Object.entries(estimates)
+        .filter(
+          ([key, value]) =>
+            key.startsWith(`${displayedGame.id}:`) &&
+            Number(key.split(":")[1]) < displayedGame.revision &&
+            value.probabilities,
+        )
+        .sort(([a], [b]) => Number(b.split(":")[1]) - Number(a.split(":")[1]))[0]?.[1]
+    : undefined;
+  const visibleEstimate = winEstimate?.probabilities
+    ? winEstimate
+    : previousNumericEstimate;
+  const staleOdds = !!visibleEstimate && visibleEstimate !== winEstimate;
   const displayedTurn = animating && previous ? previous.turn : game?.turn;
   const finished = !!game?.winners.length && !animating;
   const pendingOdds = !finished && (!winEstimate || winEstimate.pending === true);
-  const exactOdds = finished || winEstimate?.stage === "exact";
+  const exactOdds = finished || (!staleOdds && winEstimate?.stage === "exact");
   const plottedOdds = finished
     ? game.racks.map((_, i) => Number(game.winners.includes(i)) / game.winners.length)
-    : winEstimate?.probabilities;
+    : visibleEstimate?.probabilities;
   const oldMelds = previous ? previous.table.map((m) => m.join(",")) : [];
   const meldOccurrences = new Map<string, number>();
   return (
@@ -519,7 +536,8 @@ export default function Home() {
             probabilities={plottedOdds}
             exact={exactOdds}
             pending={pendingOdds}
-            samples={winEstimate?.completed}
+            samples={visibleEstimate?.completed}
+            stale={staleOdds && !finished}
             revision={displayedGame.revision}
           />
           <div className="grid gap-4 sm:grid-cols-2">
@@ -542,13 +560,18 @@ export default function Home() {
                     )}
                     <Badge
                       variant="secondary"
-                      className="font-normal tabular-nums"
+                      className={cn(
+                        "font-normal tabular-nums transition-opacity duration-500 motion-reduce:transition-none",
+                        staleOdds && !finished && "opacity-50",
+                      )}
                       title={
                         finished
                           ? "Final result; tied wins split equally."
-                          : winEstimate
-                            ? winEstimate.label
-                            : "Calculating simulated win chance…"
+                          : staleOdds
+                            ? "Previous position’s estimate; updating this position."
+                            : winEstimate
+                              ? winEstimate.label
+                              : "Calculating simulated win chance…"
                       }
                       aria-label={`Player ${i + 1} simulated win chance`}
                       aria-busy={pendingOdds}
