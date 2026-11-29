@@ -57,6 +57,12 @@ type Game = {
   action: string;
   sets: number;
 };
+function formatWinChance(probability: number, exact: boolean) {
+  if (!exact && probability < 0.01) return "<1%";
+  if (!exact && probability > 0.99) return ">99%";
+  return `${Math.round(probability * 100)}%`;
+}
+
 export default function Home() {
   const [players, setPlayers] = useState(4),
     [game, setGame] = useState<Game | null>(null),
@@ -502,7 +508,10 @@ export default function Home() {
                       {finished
                         ? `${Math.round(game.winners.includes(i) ? 100 / game.winners.length : 0)}%`
                         : winEstimate?.probabilities
-                          ? `${Math.round(winEstimate.probabilities[i] * 100)}%`
+                          ? formatWinChance(
+                              winEstimate.probabilities[i],
+                              winEstimate.stage === "exact",
+                            )
                           : winEstimate && !winEstimate.pending
                             ? "—"
                             : "…"}{" "}

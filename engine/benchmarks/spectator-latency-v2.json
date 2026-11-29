@@ -1,0 +1,81 @@
+[
+  {
+    "players": 2,
+    "seed": 1,
+    "seconds": 2.0,
+    "requests": 1,
+    "completed": 40,
+    "pending": false
+  },
+  {
+    "players": 2,
+    "seed": 42,
+    "seconds": 1.507,
+    "requests": 1,
+    "completed": 64,
+    "pending": false
+  },
+  {
+    "players": 2,
+    "seed": 1000,
+    "seconds": 1.592,
+    "requests": 1,
+    "completed": 64,
+    "pending": false
+  },
+  {
+    "players": 4,
+    "seed": 1,
+    "seconds": 1.922,
+    "requests": 1,
+    "completed": 64,
+    "pending": false
+  },
+  {
+    "players": 4,
+    "seed": 42,
+    "seconds": 1.085,
+    "requests": 1,
+    "completed": 64,
+    "pending": false
+  },
+  {
+    "players": 4,
+    "seed": 1000,
+    "seconds": 1.169,
+    "requests": 1,
+    "completed": 64,
+    "pending": false
+  },
+  {
+    "players": 8,
+    "seed": 1,
+    "seconds": 2.0,
+    "requests": 1,
+    "completed": 50,
+    "pending": false
+  },
+  {
+    "players": 8,
+    "seed": 42,
+    "seconds": 1.879,
+    "requests": 1,
+    "completed": 64,
+    "pending": false
+  },
+  {
+    "players": 8,
+    "seed": 1000,
+    "seconds": 2.005,
+    "requests": 1,
+    "completed": 59,
+    "pending": false
+  },
+  {
+    "fixture": "dense-table",
+    "seconds": 0.377,
+    "requests": 1,
+    "completed": 64,
+    "pending": false
+  }
+]

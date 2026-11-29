@@ -11,13 +11,16 @@ from dataclasses import asdict, replace
 from random import Random
 from time import monotonic
 
+from .forecast_policy import forecast_move
 from .game import State, step, winners
 from .policy import engine_move
-from .probability import fast_move
 from .search import valid_move
 from .tokens import read_evaluation, sign_evaluation
 
 SAMPLES = 8
+INTERACTIVE_SAMPLES = 64
+MIN_INTERACTIVE_SAMPLES = 8
+ESTIMATOR_VERSION = 2
 TURN_LIMIT = 400
 
 
@@ -76,6 +79,7 @@ def forecast(
     state, *, binding, cursor=None, seconds=2.0, initialize_only=False, fast=False
 ):
     start = monotonic()
+    target = INTERACTIVE_SAMPLES if fast else SAMPLES
     won = winners(state)
     if won:
         return dict(
@@ -88,12 +92,15 @@ def forecast(
             pending=False,
             cursor=None,
             engine_completed=1,
-            engine_target=SAMPLES,
+            engine_target=target,
             label="Final result; tied wins split equally.",
         )
     origin = position_key(state)
     job = read_evaluation(cursor) if cursor else None
-    if job and job.get("fast", False) != fast:
+    if job and (
+        job.get("fast", False) != fast
+        or (fast and job.get("estimator_version") != ESTIMATOR_VERSION)
+    ):
         job = None
     if job:
         path = prefix_path(job, origin, binding)
@@ -118,12 +125,17 @@ def forecast(
                         job["turns"] += 1
                 job["world"] = asdict(world)
             job.update(origin=origin, binding=binding)
+            if fast:
+                job["prefix_depth"] += len(path)
     fresh = job is None
     if fresh:
         job = dict(
             origin=origin,
             binding=binding,
             fast=fast,
+            estimator_version=ESTIMATOR_VERSION,
+            prefix_depth=0,
+            world_start_depth=0,
             index=0,
             turns=0,
             world=None,
@@ -152,15 +164,16 @@ def forecast(
         )
     deadline = (
         start
-        if (fresh and initialize_only) or (fast and job["completed"])
+        if (fresh and initialize_only) or (fast and job.get("finished", False))
         else start + seconds
     )
-    while job["index"] < SAMPLES and monotonic() < deadline:
+    while job["index"] < target and monotonic() < deadline:
         if job["world"] is None:
             # The same draw samples before/after an expected non-drawing move.
             pile = sorted(state.pile)
             Random(job["index"]).shuffle(pile)
             world = replace(state, pile=tuple(pile))
+            job["world_start_depth"] = job.get("prefix_depth", 0)
         else:
             world = restore(job["world"])
         won = winners(world)
@@ -180,7 +193,10 @@ def forecast(
         if planned is not None:
             move = tuple(tuple(m) for m in planned["move"]) if planned["move"] else None
         elif fast:
-            move = fast_move(world)
+            move = forecast_move(
+                world,
+                verify_win=job["turns"] + job["world_start_depth"] < len(world.racks),
+            )
         else:
             move, _ = engine_move(world)
         after = step(world, move, False)
@@ -199,16 +215,43 @@ def forecast(
     expected = job["prefix"].get(origin, {})
     job["expected_move"] = expected.get("move")
     job["next_position"] = expected.get("next_position")
-    # Interactive estimates finish after the budget once any games completed.
-    # Keep resuming only if even the first rollout did not finish.
-    pending = job["index"] < SAMPLES and not (fast and job["completed"])
-    refined = not pending and job["completed"] >= (1 if fast else 4)
+    # Interactive estimates finish after the budget once at least eight games completed.
+    # Resume when the minimum evidence requirement has not been reached.
+    pending = job["index"] < target and not (
+        fast and job["completed"] >= MIN_INTERACTIVE_SAMPLES
+    )
+    refined = not pending and job["completed"] >= (
+        MIN_INTERACTIVE_SAMPLES if fast else 4
+    )
+    if fast and not pending:
+        job["finished"] = True
+    certain = None
+    root_plan = job["prefix"].get(origin)
+    if fast and root_plan and (root_plan["move"] is not None or not state.pile):
+        root_move = (
+            tuple(tuple(m) for m in root_plan["move"])
+            if root_plan["move"] is not None
+            else None
+        )
+        certain = winners(step(state, root_move, False)) or None
     if refined:
         probabilities = [v / job["completed"] for v in job["totals"]]
         completed, censored = job["completed"], job["censored"]
         label = "Engine-play estimate: visible racks, sampled future draws, all players use the live engine policy. Limited samples; not perfect play or calibrated odds."
+        if fast and not certain:
+            # Two uniform pseudo-outcomes express finite-sample uncertainty.
+            # This is a statistical prior, not smoothing against earlier turns.
+            prior = 2.0 / len(state.racks)
+            probabilities = [
+                (v + prior) / (job["completed"] + 2.0) for v in job["totals"]
+            ]
         if fast:
-            label = "Approximate win chance: live engine next move, then fast restricted rollout play; visible racks and sampled future draws. Not perfect play or calibrated odds."
+            label = f"Approximate win chance from {completed} completed simulations: the engine’s next move, then faster play with checks for immediate wins. Includes sampling uncertainty. Not perfect play or calibrated odds."
+        if certain:
+            probabilities = [
+                1 / len(certain) if i in certain else 0 for i in range(len(state.racks))
+            ]
+            label = "The recorded engine move ends the game; result is exact if that move is played."
         if censored:
             label += " Conditional on completed games."
     else:
@@ -225,7 +268,7 @@ def forecast(
         probabilities=probabilities,
         completed=completed,
         censored=censored,
-        stage=("approximate" if fast else "engine")
+        stage=("exact" if certain else "approximate" if fast else "engine")
         if refined
         else "calculating"
         if pending
@@ -233,6 +276,6 @@ def forecast(
         pending=pending,
         cursor=sign_evaluation(job),
         engine_completed=job["completed"],
-        engine_target=SAMPLES,
+        engine_target=target,
         label=label,
     )

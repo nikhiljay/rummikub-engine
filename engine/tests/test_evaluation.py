@@ -309,3 +309,40 @@ def test_interactive_forecast_resumes_if_budget_expires_before_first_game(
     assert not after["pending"]
     assert after["probabilities"] is not None
     assert len(simple_engine) == 1
+
+
+def test_interactive_uncertainty_does_not_call_sample_unanimity_certainty(
+    simple_engine,
+):
+    state = position(((9, 10, 11, 0), (22, 23, 24)))
+    result = evaluation.forecast(state, binding="uncertain:0", fast=True, seconds=3)
+    assert result["completed"] == evaluation.INTERACTIVE_SAMPLES
+    assert result["stage"] == "approximate"
+    assert all(0 < p < 1 for p in result["probabilities"])
+    assert sum(result["probabilities"]) == pytest.approx(1)
+
+
+def test_interactive_proven_next_move_win_is_not_regularized(simple_engine):
+    state = position(((9, 10, 11), (22, 23, 24)))
+    result = evaluation.forecast(state, binding="certain:0", fast=True, seconds=3)
+    assert result["stage"] == "exact"
+    assert result["probabilities"] == [1, 0]
+    found, move = evaluation.recorded_move(
+        state, binding="certain:0", cursor=result["cursor"]
+    )
+    assert found
+    assert not step(state, move, False).racks[0]
+
+
+def test_one_completed_simulation_is_not_enough_to_publish(simple_engine):
+    from rummikub.tokens import sign_evaluation
+
+    state = deal(42)
+    initial = evaluation.forecast(state, binding="small:0", fast=True, seconds=0)
+    job = read_evaluation(initial["cursor"])
+    job.update(index=1, completed=1, totals=[1, 0, 0, 0])
+    result = evaluation.forecast(
+        state, binding="small:0", fast=True, seconds=0, cursor=sign_evaluation(job)
+    )
+    assert result["pending"]
+    assert result["probabilities"] is None

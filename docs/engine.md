@@ -41,17 +41,25 @@ The personal Vercel project is `rummikub-engine`, connected to `nikhiljay/rummik
 
 `POST /games/{id}/probabilities` accepts the signed snapshot, revision, and an
 optional signed evaluation `cursor`. Interactive forecasts search the next move
-with the live engine, then simulate up to eight games with the fast restricted
-rollout policy. The two-second soft budget includes the root search. A search or
-single rollout move can overrun it. Once any games finish, the request returns a
-number rather than waiting for all eight. If none finish, the cursor resumes work.
+with the live engine, then simulate up to 64 games with the fast restricted
+rollout policy. During the next round, players holding at most eight tiles also get
+a cached 25ms MILP check for an immediate winning rearrangement. Timeouts are
+inconclusive; only a feasible complete rack clearance overrides the fast move.
+The two-second soft budget includes the root search. A search or single rollout
+move can overrun it. After the budget, at least eight completed games are required
+before returning a number. Otherwise the cursor resumes work. Completed batches stay fixed across
+the recorded non-drawing move.
 
 The response identifies `stage` (`approximate`, `calculating`, `exact`, or
 `unavailable`), `pending`, sample counts, and `cursor`. The tooltip explicitly
 identifies the approximation. Spectator racks are known and future draw order is
 sampled. Continuations use greedy melds, extensions and restricted rearrangements,
-not the live strategic policy on every turn. These are coarse, uncalibrated odds;
-0% or 100% is not a guarantee. Terminal results are exact.
+not the live strategic policy on every turn. These are coarse, uncalibrated odds.
+A symmetric prior equivalent to two uniform outcomes reduces sampling
+overconfidence: `(wins + 2 / players) / (completed + 2)`. This does not smooth
+against previous turns. Approximate extremes display as `<1%` or `>99%` rather
+than rounding to certainty. Terminal results and a recorded next move that ends
+the game are exact and are not regularized.
 
 Signed cursors retain the actual root engine decision. The viewer sends it with
 `/step`; the server verifies its signature, game, revision, position and legality

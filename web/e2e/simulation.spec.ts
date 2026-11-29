@@ -523,3 +523,43 @@ test("legacy preliminary estimates stay hidden and recorded plans accompany live
   await expect(chance).toHaveText("38% win");
   expect(stepCursor).toBe("finished");
 });
+
+test("sampled extremes never display as certain wins or losses", async ({ page }) => {
+  await page.route("**/api/games", (route) =>
+    route.fulfill({
+      json: {
+        id: "uncertainty",
+        token: "demo",
+        racks: [[0], [1]],
+        table: [],
+        opened: [true, true],
+        turn: 0,
+        revision: 0,
+        pile_count: 4,
+        winners: [],
+        action: "ready",
+        sets: 1,
+      },
+    }),
+  );
+  await page.route("**/api/games/uncertainty/probabilities", (route) =>
+    route.fulfill({
+      json: {
+        probabilities: [0.003, 0.997],
+        completed: 64,
+        censored: 0,
+        pending: false,
+        stage: "approximate",
+        label: "Approximate win chance",
+      },
+    }),
+  );
+  await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
+  await page.getByRole("button", { name: "New Game", exact: true }).click();
+  await expect(
+    page.getByLabel("Player 1 simulated win chance", { exact: true }),
+  ).toHaveText("<1% win");
+  await expect(
+    page.getByLabel("Player 2 simulated win chance", { exact: true }),
+  ).toHaveText(">99% win");
+});

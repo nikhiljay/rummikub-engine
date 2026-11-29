@@ -163,3 +163,27 @@ latency measurements, not evidence of calibration or engine strength.
 
 Two further positions after 24 fast-policy turns finished in one request: 1.003s
 with 45 table tiles (four players), and 0.298s with 12 table tiles (eight players).
+
+
+### Spectator tactical checks and sampling — 2026-11-28
+
+The interactive estimator now targets 64 games, requires at least eight, checks
+imminent winning rearrangements, and applies a two-outcome symmetric prior.
+An exploratory set (seeds 900–907) exposed a missed four-tile immediate win;
+`spectator-development-v1.json` retains that intermediate three-tile-check result.
+The final rack threshold is eight tiles, within the next round only.
+
+A separate fixed suite, seeds 920–927, compared predictions against actual live
+engine continuations on each original draw pile. Mean multiclass Brier score
+(lower is better, range 0–2) fell from 0.9766 to 0.3906. The eight late-game
+positions were selected using a fixed fast-policy rule before observing winners.
+This is a small tactical diagnostic, not a calibration claim; two individual
+positions got worse. Prediction timing in this paired test favors the new version
+because the baseline warms the engine cache. Results and positions are retained
+in `engine/benchmarks/spectator-results-920.json`; reproduce with
+`uv run --directory engine python -m benchmarks.spectator --seed 920`.
+
+A separate latency probe cleared the live-policy cache per position: nine initial
+positions (2/4/8 players, seeds 1/42/1000) plus the dense-table regression all
+returned in one request, 0.377–2.005s, completing 40–64 simulations. Lower-level
+caches may be warm. See `engine/benchmarks/spectator-latency-v2.json`.
