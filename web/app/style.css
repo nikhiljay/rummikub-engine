@@ -251,3 +251,34 @@
     animation: none !important;
   }
 }
+
+/* A real draw origin, aligned with the compact pile icon on narrow screens. */
+.draw-pile {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  width: 15px;
+  height: 20px;
+  flex: 0 0 auto;
+  border: 1px solid #947750;
+  border-radius: 3px;
+  background: repeating-linear-gradient(45deg, #604b38 0 2px, #7b6247 2px 4px);
+  box-shadow:
+    2px 1px 0 -1px #b5996b,
+    3px 2px 0 -1px #947750;
+}
+.move-cue {
+  position: fixed;
+  z-index: 49;
+  box-sizing: border-box;
+  border: 2px solid var(--color-playing);
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-playing) 12%, transparent);
+  pointer-events: none;
+}
+.flying-tile[data-flight="active"] {
+  will-change: transform;
+}
+.move-summary {
+  display: inline-block;
+}

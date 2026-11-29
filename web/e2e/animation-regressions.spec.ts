@@ -31,6 +31,7 @@ async function setup(page: Page) {
         turn: 1,
         revision: 1,
         winners: [0],
+        action: "Player 1: played 18 tiles · recorded engine plan",
       },
     }),
   );
@@ -595,4 +596,90 @@ test("a run shifts as the fourth tile approaches without crossing it", async ({
   });
   expect(overlaps).toBe(0);
   await expect(page.locator(".flying-tile")).toHaveCount(0);
+});
+
+test("playback speed updates a paused flight without unpausing it", async ({ page }) => {
+  await setup(page);
+  const speed = page.getByLabel("Playback speed", { exact: true });
+  await speed.selectOption("0.5");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const flight = page.locator('.flying-tile[data-flight="active"]').first();
+  await expect(flight).toBeVisible({ timeout: 12_000 });
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  const position = () =>
+    flight.evaluate(async (el) => {
+      const [animation] = el.getAnimations();
+      await animation.ready;
+      return {
+        transform: getComputedStyle(el).transform,
+        playState: animation.playState,
+        rate: animation.playbackRate,
+      };
+    });
+  const paused = await position();
+  await expect(page.getByText("Player 1: played 18 tiles")).toHaveCount(0);
+  expect(paused).toMatchObject({ playState: "paused", rate: 0.5 });
+
+  await speed.selectOption("4");
+  await expect.poll(position).toEqual({ ...paused, rate: 4 });
+
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.locator(".flying-tile, .move-cue")).toHaveCount(0, {
+    timeout: 5_000,
+  });
+  await expect(
+    page.getByText("Player 1: played 18 tiles", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-rack="0"]').getByText("Winner", { exact: true }),
+  ).toBeVisible();
+});
+
+test("seeking back or restarting while paused clears the animation and restores all tiles", async ({
+  page,
+}) => {
+  await setup(page);
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  const pause = page.getByRole("button", { name: "Pause", exact: true });
+  const overlays = page.locator(".flying-tile, .move-cue");
+  const flyAndPause = async () => {
+    await play.click();
+    await expect(
+      page.locator('.flying-tile[data-flight="active"]').first(),
+    ).toBeVisible();
+    await pause.click();
+  };
+  const expectReset = async () => {
+    await expect(overlays).toHaveCount(0);
+    await expect(page.getByText(/0 turns played/)).toBeVisible();
+    await expect(play).toBeVisible();
+    await expect(page.locator(".meld-motion[data-motion-active]")).toHaveCount(0);
+    await expect(page.locator('[data-rack="0"] [data-tile-key]')).toHaveCount(18);
+    expect(
+      await page
+        .locator("[data-tile-key]")
+        .evaluateAll((tiles) =>
+          tiles.every((tile) => getComputedStyle(tile).visibility === "visible"),
+        ),
+    ).toBe(true);
+  };
+  await flyAndPause();
+  await page.getByRole("button", { name: "Previous turn", exact: true }).click();
+  await expectReset();
+  await flyAndPause();
+  await page.getByRole("button", { name: "Restart game", exact: true }).click();
+  await expectReset();
+});
+
+test("switching to reduced motion mid-flight completes the board immediately", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.getByRole("button", { name: "Step", exact: true }).click();
+  await expect(page.locator('.flying-tile[data-flight="active"]').first()).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator(".flying-tile, .move-cue")).toHaveCount(0);
+  await expect(
+    page.locator('[data-rack="0"]').getByText("Winner", { exact: true }),
+  ).toBeVisible();
 });

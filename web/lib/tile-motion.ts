@@ -62,20 +62,46 @@ export function reconcileTiles(
     ),
   };
 }
-function zone(el: HTMLElement) {
-  return el.closest<HTMLElement>("[data-rack]")?.dataset.rack ?? "table";
-}
-function meld(el: HTMLElement) {
-  return Array.from(
-    el.closest(".meld-motion")?.querySelectorAll<HTMLElement>("[data-tile-key]") ?? [],
-  )
-    .map((t) => t.dataset.tileKey)
-    .sort()
-    .join(",");
+/** Read layout once before attaching overlays or changing tile visibility. */
+function measureTiles() {
+  const rackRects = new Map(
+    [...document.querySelectorAll<HTMLElement>("[data-rack]")].map((rack) => [
+      rack.dataset.rack!,
+      rack.getBoundingClientRect(),
+    ]),
+  );
+  const melds = new Map<Element, string>();
+  const tiles = [...document.querySelectorAll<HTMLElement>("[data-tile-key]")].map(
+    (el) => {
+      const zone = el.closest<HTMLElement>("[data-rack]")?.dataset.rack ?? "table";
+      const group = el.closest(".meld-motion");
+      if (group && !melds.has(group)) {
+        melds.set(
+          group,
+          [...group.querySelectorAll<HTMLElement>("[data-tile-key]")]
+            .map((tile) => tile.dataset.tileKey)
+            .sort()
+            .join(","),
+        );
+      }
+      return {
+        el,
+        key: el.dataset.tileKey!,
+        rect: el.getBoundingClientRect(),
+        zone,
+        group,
+        meld: group ? melds.get(group)! : "",
+        rackRect: rackRects.get(zone),
+      };
+    },
+  );
+  return { tiles, rackRects };
 }
 export type MotionControl = {
   paused: boolean;
   animations: Set<Animation>;
+  rate?: number;
+  onResume?: () => void;
   cancel?: () => void;
 };
 export function pauseMotion(control: MotionControl, paused: boolean) {
@@ -86,32 +112,87 @@ export function pauseMotion(control: MotionControl, paused: boolean) {
       else a.play();
     }
   });
+  if (!paused) control.onResume?.();
+}
+export function setMotionRate(control: MotionControl, rate: number) {
+  control.rate = rate;
+  control.animations.forEach((animation) => animation.updatePlaybackRate(rate));
+}
+
+/** All choreography, including inter-batch holds, shares one cancellable clock. */
+function motionSession(control: MotionControl, media: MediaQueryList) {
+  const animations = new Set<Animation>();
+  let cancelled = false;
+  let wake: (() => void) | undefined;
+  const resume = () => wake?.();
+  const release = (animation: Animation) => {
+    animation.cancel();
+    animations.delete(animation);
+    control.animations.delete(animation);
+  };
+  const cancel = () => {
+    cancelled = true;
+    animations.forEach(release);
+    resume();
+  };
+  control.cancel = cancel;
+  control.onResume = resume;
+  window.addEventListener("resize", cancel);
+  window.addEventListener("scroll", cancel, true);
+  media.addEventListener("change", cancel);
+  return {
+    get cancelled() {
+      return cancelled;
+    },
+    register(animation: Animation) {
+      animations.add(animation);
+      control.animations.add(animation);
+      // Subscribe synchronously: cancellation can happen before a caller awaits.
+      void animation.finished.catch(() => {});
+      animation.playbackRate = control.rate ?? 1;
+      if (control.paused) animation.pause();
+      return animation;
+    },
+    release,
+    async waitUntilRunning() {
+      if (control.paused && !cancelled) {
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+        wake = undefined;
+      }
+    },
+    async finish() {
+      if (!cancelled)
+        await Promise.all(
+          [...animations].map((animation) => animation.finished.catch(() => {})),
+        );
+    },
+    dispose() {
+      window.removeEventListener("resize", cancel);
+      window.removeEventListener("scroll", cancel, true);
+      media.removeEventListener("change", cancel);
+      cancel();
+      if (control.cancel === cancel) control.cancel = undefined;
+      if (control.onResume === resume) control.onResume = undefined;
+    },
+  };
 }
 export function captureTiles() {
   return new Map(
-    Array.from(document.querySelectorAll<HTMLElement>("[data-tile-key]")).map((el) => [
-      el.dataset.tileKey!,
-      {
-        rect: el.getBoundingClientRect(),
-        zone: zone(el),
-        meld: meld(el),
-        rackRect: el.closest("[data-rack]")?.getBoundingClientRect(),
-      },
+    measureTiles().tiles.map(({ key, rect, zone, meld, rackRect }) => [
+      key,
+      { rect, zone, meld, rackRect },
     ]),
   );
 }
 /** A single traveling outline previews the next destination before any tile moves. */
-function createMoveCue(register: (animation: Animation) => Animation) {
+function createMoveCue(session: ReturnType<typeof motionSession>) {
   const outline = document.createElement("div");
   outline.className = "move-cue";
   outline.setAttribute("aria-hidden", "true");
   Object.assign(outline.style, {
-    position: "fixed",
-    pointerEvents: "none",
-    zIndex: "49",
-    boxSizing: "border-box",
-    border: "2px solid var(--color-playing)",
-    borderRadius: "8px",
+    transformOrigin: "top left",
   });
   const marked = new Set<Element>();
   let previous: { left: number; top: number; width: number; height: number } | undefined;
@@ -161,15 +242,20 @@ function createMoveCue(register: (animation: Animation) => Animation) {
       if (!outline.isConnected) document.body.append(outline);
       outline.dataset.phase = "cue";
       Object.assign(outline.style, styles(next));
-      const animation = register(
-        outline.animate([styles(from), { ...styles(next), offset: 0.8 }, styles(next)], {
-          duration: 500,
-          easing: "ease-in-out",
+      const origin = {
+        transform: `translate(${from.left - next.left}px,${from.top - next.top}px) scale(${from.width / next.width},${from.height / next.height})`,
+        opacity: 0.45,
+      };
+      const landed = { transform: "none", opacity: 1 };
+      const animation = session.register(
+        outline.animate([origin, { ...landed, offset: 0.85 }, landed], {
+          duration: 420,
+          easing: "cubic-bezier(.33,0,.20,1)",
           fill: "both",
         }),
       );
       await animation.finished.catch(() => {});
-      animation.cancel();
+      session.release(animation);
       previous = next;
       outline.dataset.phase = "tiles";
     },
@@ -193,47 +279,29 @@ export async function animateTiles(
   pile?: DOMRect,
   control: MotionControl = { paused: false, animations: new Set() },
 ) {
-  const reorganizing = Array.from(
-    document.querySelectorAll<HTMLElement>(".meld-motion [data-tile-key]"),
-  ).some((el) => {
-    const source = before.get(el.dataset.tileKey!);
-    const to = el.getBoundingClientRect();
-    return (
-      source?.zone === "table" &&
-      Math.abs(source.rect.left - to.left) + Math.abs(source.rect.top - to.top) > 2
-    );
-  });
-  if (reorganizing) return animateReorganization(before, control);
   const media = matchMedia("(prefers-reduced-motion: reduce)");
   if (media.matches) return;
+  const { tiles } = measureTiles();
+  const reorganizing = tiles.some(({ key, rect, zone }) => {
+    const source = before.get(key);
+    return (
+      zone === "table" &&
+      source?.zone === "table" &&
+      Math.abs(source.rect.left - rect.left) + Math.abs(source.rect.top - rect.top) > 2
+    );
+  });
+  if (reorganizing) return animateReorganization(before, control, media);
   const cleanups: (() => void)[] = [];
-  const animations: Animation[] = [];
   const groups = new Map<
     Element,
     { el: HTMLElement; clone: HTMLElement; dx: number; dy: number; onTable: boolean }[]
   >();
-  let cancelled = false;
-  const cancel = () => {
-    cancelled = true;
-    animations.forEach((a) => a.cancel());
-  };
-  control.cancel = cancel;
-  const register = (animation: Animation) => {
-    animations.push(animation);
-    control.animations.add(animation);
-    if (control.paused) animation.pause();
-    return animation;
-  };
-  const cue = createMoveCue(register);
+  const session = motionSession(control, media);
+  const cue = createMoveCue(session);
   cleanups.push(() => cue.dispose());
-  // Install cleanup before touching DOM, including setup/animation API failures.
-  window.addEventListener("resize", cancel);
-  window.addEventListener("scroll", cancel, true);
-  media.addEventListener("change", cancel);
   try {
-    for (const el of document.querySelectorAll<HTMLElement>("[data-tile-key]")) {
-      const source = before.get(el.dataset.tileKey!);
-      const to = el.getBoundingClientRect();
+    for (const { el, rect: to, key, zone, meld, group: tableGroup } of tiles) {
+      const source = before.get(key);
       const from =
         source?.rect ??
         (pile
@@ -244,13 +312,11 @@ export async function animateTiles(
         dy = from.top - to.top;
       if (Math.abs(dx) + Math.abs(dy) < 2) continue;
       const transfer =
-        !source ||
-        source.zone !== zone(el) ||
-        (zone(el) === "table" && source.meld !== meld(el));
+        !source || source.zone !== zone || (zone === "table" && source.meld !== meld);
       if (!transfer) {
         // Rack compaction and untouched melds moving with layout are not plays.
         // Animate their own element immediately, not a queued floating duplicate.
-        const a = register(
+        session.register(
           el.animate(
             [
               { transform: `translate(${dx}px,${dy}px)` },
@@ -259,7 +325,6 @@ export async function animateTiles(
             { duration: 300, easing: "ease-out" },
           ),
         );
-        a.finished.catch(() => {});
         continue;
       }
       const clone = el.cloneNode(true) as HTMLElement;
@@ -285,37 +350,34 @@ export async function animateTiles(
       });
       document.body.append(clone);
       el.style.visibility = "hidden";
-      const group = el.closest(".meld-motion") ?? el.closest(".player-motion") ?? el;
+      const group = tableGroup ?? el.closest(".player-motion") ?? el;
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group)!.push({
         el,
         clone,
         dx,
         dy,
-        onTable: source?.zone === "table" && zone(el) === "table",
+        onTable: source?.zone === "table" && zone === "table",
       });
     }
     const batches = [...groups.entries()];
     for (let groupIndex = 0; groupIndex < batches.length; groupIndex++) {
-      while (control.paused && !cancelled)
-        await new Promise((resolve) => setTimeout(resolve, 40));
-      if (cancelled) break;
+      await session.waitUntilRunning();
+      if (session.cancelled) break;
       const [target, batch] = batches[groupIndex];
       if (target.matches(".meld-motion")) {
         await cue.move(
-          Array.from(target.querySelectorAll<HTMLElement>("[data-tile-key]")).map(
-            (tile) => tile.getBoundingClientRect(),
-          ),
+          tiles.filter((tile) => tile.group === target).map((tile) => tile.rect),
           batch.map(({ clone }) => clone.getBoundingClientRect()),
           target,
         );
-        if (cancelled) break;
+        if (session.cancelled) break;
       }
       target.setAttribute("data-motion-active", "true");
       cleanups.push(() => target.removeAttribute("data-motion-active"));
       const active = batch.map(({ clone, dx, dy, onTable }, index) => {
         clone.dataset.flight = "active";
-        return register(
+        return session.register(
           clone.animate(
             [
               {
@@ -330,8 +392,8 @@ export async function animateTiles(
               { transform: "translate(0,0) scale(1)", boxShadow: "0 1px 2px #0001" },
             ],
             {
-              duration: 900,
-              delay: Math.min(index * 65, 200),
+              duration: onTable ? 680 : 740,
+              delay: Math.min(index * 52, 156),
               fill: "both",
               easing: "cubic-bezier(.22,.65,.25,1)",
             },
@@ -339,31 +401,23 @@ export async function animateTiles(
         );
       });
       await Promise.all(active.map((a) => a.finished.catch(() => {})));
+      if (session.cancelled) break;
       batch.forEach(({ el, clone }) => {
         clone.remove();
         el.style.visibility = "";
       });
       target.removeAttribute("data-motion-active");
-      active.forEach((a) => a.cancel());
-      if (!cancelled && groupIndex < batches.length - 1)
-        await new Promise((resolve) => setTimeout(resolve, 90));
+      active.forEach(session.release);
+      if (groupIndex < batches.length - 1) {
+        const hold = session.register(target.animate([{}, {}], 75));
+        await hold.finished.catch(() => {});
+        session.release(hold);
+      }
     }
-    if (!cancelled)
-      await Promise.all(
-        animations
-          .filter((a) => a.playState !== "idle")
-          .map((a) => a.finished.catch(() => {})),
-      );
+    await session.finish();
   } finally {
-    window.removeEventListener("resize", cancel);
-    window.removeEventListener("scroll", cancel, true);
-    media.removeEventListener("change", cancel);
-    animations.forEach((a) => {
-      a.cancel();
-      control.animations.delete(a);
-    });
+    session.dispose();
     cleanups.forEach((fn) => fn());
-    control.cancel = undefined;
   }
 }
 
@@ -371,9 +425,8 @@ export async function animateTiles(
 async function animateReorganization(
   before: ReturnType<typeof captureTiles>,
   control: MotionControl,
+  media: MediaQueryList,
 ) {
-  const media = matchMedia("(prefers-reduced-motion: reduce)");
-  if (media.matches) return;
   type Position = { left: number; top: number; width: number; height: number };
   type Piece = {
     el: HTMLElement;
@@ -384,6 +437,7 @@ async function animateReorganization(
     group: Element | null;
     zone: string;
     sourceMeld: string;
+    targetMeld: string;
   };
   const overlaps = (a: Position, b: Position) =>
     a.left < b.left + b.width - 1 &&
@@ -392,22 +446,8 @@ async function animateReorganization(
     a.top + a.height > b.top + 1;
   const pieces: Piece[] = [];
   const rackHeights: { el: HTMLElement; minHeight: string }[] = [];
-  const animations = new Set<Animation>();
-  const cue = createMoveCue((animation) => {
-    animations.add(animation);
-    control.animations.add(animation);
-    if (control.paused) animation.pause();
-    return animation;
-  });
-  let cancelled = false;
-  const cancel = () => {
-    cancelled = true;
-    animations.forEach((a) => a.cancel());
-  };
-  control.cancel = cancel;
-  window.addEventListener("resize", cancel);
-  window.addEventListener("scroll", cancel, true);
-  media.addEventListener("change", cancel);
+  const session = motionSession(control, media);
+  const cue = createMoveCue(session);
   try {
     // Preserve room for outgoing tiles until the move is complete.
     for (const rack of document.querySelectorAll<HTMLElement>("[data-rack]")) {
@@ -419,16 +459,12 @@ async function animateReorganization(
         rack.style.minHeight = `${old.height}px`;
       }
     }
+    // Min heights above may change the geometry. Take a fresh pre-write snapshot.
+    const { tiles, rackRects } = measureTiles();
     // Keep waiting rack tiles attached to their card as table growth shifts it.
-    for (const el of document.querySelectorAll<HTMLElement>("[data-tile-key]")) {
-      const target = el.getBoundingClientRect();
-      const source = before.get(el.dataset.tileKey!);
-      const rack =
-        source?.zone !== "table"
-          ? document
-              .querySelector(`[data-rack="${source?.zone}"]`)
-              ?.getBoundingClientRect()
-          : undefined;
+    for (const { el, key, rect: target, zone, group, meld } of tiles) {
+      const source = before.get(key);
+      const rack = source && rackRects.get(source.zone);
       const current =
         source?.rackRect && rack
           ? {
@@ -459,9 +495,10 @@ async function animateReorganization(
         current,
         target,
         visibility: el.style.visibility,
-        group: el.closest(".meld-motion"),
-        zone: source?.zone ?? zone(el),
+        group,
+        zone: source?.zone ?? zone,
         sourceMeld: source?.meld ?? "",
+        targetMeld: meld,
       });
       document.body.append(clone);
       el.style.visibility = "hidden";
@@ -475,16 +512,15 @@ async function animateReorganization(
       ),
     );
     const move = async (batch: Piece[], destinations: Position[], parking = false) => {
-      while (control.paused && !cancelled)
-        await new Promise((resolve) => setTimeout(resolve, 40));
-      if (cancelled) return;
+      await session.waitUntilRunning();
+      if (session.cancelled) return;
       const target = parking
         ? null
         : (batch.find(
-            (p) => p.group && (p.zone !== "table" || p.sourceMeld !== meld(p.el)),
+            (p) => p.group && (p.zone !== "table" || p.sourceMeld !== p.targetMeld),
           )?.group ?? batch[0].group);
       const shifting = batch.every(
-        (p) => p.zone === "table" && p.sourceMeld === meld(p.el),
+        (p) => p.zone === "table" && p.sourceMeld === p.targetMeld,
       );
       if (target && !parking && !shifting) {
         const members = target ? pieces.filter((p) => p.group === target) : [];
@@ -508,7 +544,7 @@ async function animateReorganization(
           target,
           assembled ? 6 : 2,
         );
-        if (cancelled) return;
+        if (session.cancelled) return;
       } else {
         // Repositioning an existing hand is housekeeping, not a new play.
         cue.hide();
@@ -529,24 +565,23 @@ async function animateReorganization(
         // Clear space slightly ahead of an arriving tile on the same timeline.
         // The settling hold remains pausable with the rest of the movement.
         const travel = coordinated && p.zone === "table" ? 600 : 900;
-        const animation = p.clone.animate(
-          [
-            { transform: "translate(0,0)" },
-            { transform, offset: onTable ? travel / 1080 : 1 },
-            { transform },
-          ],
-          {
-            duration: onTable ? 1080 : 320,
-            easing: "ease-in-out",
-            fill: "both",
-          },
+        return session.register(
+          p.clone.animate(
+            [
+              { transform: "translate(0,0)" },
+              { transform, offset: onTable ? travel / 1080 : 1 },
+              { transform },
+            ],
+            {
+              duration: onTable ? 930 : 300,
+              easing: "ease-in-out",
+              fill: "both",
+            },
+          ),
         );
-        animations.add(animation);
-        control.animations.add(animation);
-        if (control.paused) animation.pause();
-        return animation;
       });
       await Promise.all(active.map((a) => a.finished.catch(() => {})));
+      if (session.cancelled) return;
       batch.forEach((p, i) => {
         p.current = destinations[i];
         p.clone.style.left = `${p.current.left}px`;
@@ -554,14 +589,10 @@ async function animateReorganization(
         p.clone.style.zIndex = "50";
         delete p.clone.dataset.flight;
       });
-      active.forEach((a) => {
-        a.cancel();
-        animations.delete(a);
-        control.animations.delete(a);
-      });
+      active.forEach(session.release);
       target?.removeAttribute("data-motion-active");
     };
-    while (pending.size && !cancelled) {
+    while (pending.size && !session.cancelled) {
       let batch: Piece[] | undefined;
       for (const candidate of pending) {
         const dx = candidate.target.left - candidate.current.left;
@@ -755,13 +786,7 @@ async function animateReorganization(
       if (!parked) break;
     }
   } finally {
-    window.removeEventListener("resize", cancel);
-    window.removeEventListener("scroll", cancel, true);
-    media.removeEventListener("change", cancel);
-    animations.forEach((a) => {
-      a.cancel();
-      control.animations.delete(a);
-    });
+    session.dispose();
     pieces.forEach((p) => {
       p.clone.remove();
       p.el.style.visibility = p.visibility;
@@ -771,6 +796,5 @@ async function animateReorganization(
     rackHeights.forEach(({ el, minHeight }) => {
       el.style.minHeight = minHeight;
     });
-    control.cancel = undefined;
   }
 }

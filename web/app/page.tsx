@@ -6,6 +6,7 @@ import { Pause, Play, Plus, RotateCcw, SkipBack, SkipForward } from "lucide-reac
 import { Empty, EmptyContent } from "@/components/ui/empty";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Tile } from "@/components/game-tile";
+import { WinProbabilityChart, formatWinChance } from "@/components/win-probability-chart";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -14,6 +15,7 @@ import {
   captureTiles,
   animateTiles,
   pauseMotion,
+  setMotionRate,
   type MotionControl,
   type TileLayout,
 } from "@/lib/tile-motion";
@@ -57,16 +59,11 @@ type Game = {
   action: string;
   sets: number;
 };
-function formatWinChance(probability: number, exact: boolean) {
-  if (!exact && probability < 0.01) return "<1%";
-  if (!exact && probability > 0.99) return ">99%";
-  return `${Math.round(probability * 100)}%`;
-}
-
 export default function Home() {
   const [players, setPlayers] = useState(4),
     [game, setGame] = useState<Game | null>(null),
     [running, setRunning] = useState(false),
+    [speed, setSpeed] = useState(1),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [estimates, setEstimates] = useState<Record<string, WinEstimate>>({});
@@ -204,9 +201,9 @@ export default function Home() {
   );
   useEffect(() => {
     if (!running || busy || !game || game.winners.length) return;
-    const timer = setTimeout(step, 1800);
+    const timer = setTimeout(step, 1050 / speed);
     return () => clearTimeout(timer);
-  }, [running, busy, game, step]);
+  }, [running, busy, game, speed, step]);
   const togglePlayback = useCallback(() => {
     if (!game || (game.winners.length && !animating)) return;
     const next = !running;
@@ -249,9 +246,16 @@ export default function Home() {
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [togglePlayback, skip, goBack]);
-  function newGame() {
+  async function newGame() {
+    if (lock.current && !animationTask.current) return;
     setRunning(false);
+    motion.current.cancel?.();
+    if (animationTask.current) await animationTask.current;
     void request("", { players, seed: Math.floor(Math.random() * 2147483647) });
+  }
+  function changeSpeed(rate: number) {
+    setSpeed(rate);
+    setMotionRate(motion.current, rate);
   }
   const estimateKey = game ? `${game.id}:${game.revision}` : "";
   const cachedEstimate = estimates[estimateKey];
@@ -318,6 +322,11 @@ export default function Home() {
     : undefined;
   const displayedTurn = animating && previous ? previous.turn : game?.turn;
   const finished = !!game?.winners.length && !animating;
+  const pendingOdds = !finished && (!winEstimate || winEstimate.pending === true);
+  const exactOdds = finished || winEstimate?.stage === "exact";
+  const plottedOdds = finished
+    ? game.racks.map((_, i) => Number(game.winners.includes(i)) / game.winners.length)
+    : winEstimate?.probabilities;
   const oldMelds = previous ? previous.table.map((m) => m.join(",")) : [];
   const meldOccurrences = new Map<string, number>();
   return (
@@ -355,14 +364,33 @@ export default function Home() {
               </NativeSelect>
             </Field>
           </FieldGroup>
+          <FieldGroup className="w-24 shrink-0">
+            <Field>
+              <FieldLabel htmlFor="speed" className="sr-only">
+                Playback speed
+              </FieldLabel>
+              <NativeSelect
+                className="w-24"
+                id="speed"
+                title="Playback speed"
+                value={speed}
+                onChange={(e) => changeSpeed(Number(e.target.value))}
+              >
+                <NativeSelectOption value={0.5}>0.5×</NativeSelectOption>
+                <NativeSelectOption value={1}>1×</NativeSelectOption>
+                <NativeSelectOption value={2}>2×</NativeSelectOption>
+                <NativeSelectOption value={4}>4×</NativeSelectOption>
+              </NativeSelect>
+            </Field>
+          </FieldGroup>
           <ButtonGroup aria-label="Game controls">
             <Button
               variant="outline"
               size="icon"
               aria-label="Restart game"
               title="Restart game"
-              disabled={!game || busy}
-              onClick={newGame}
+              disabled={!game || (busy && !animating)}
+              onClick={() => void newGame()}
             >
               <span className="inline-flex -translate-x-px">
                 <RotateCcw aria-hidden="true" />
@@ -397,7 +425,7 @@ export default function Home() {
               variant="outline"
               size="icon"
               aria-label="Step"
-              title="Next turn (→)"
+              title={animating ? "Skip animation (→)" : "Next turn (→)"}
               aria-busy={busy}
               disabled={!game || (busy && !animating) || finished}
               aria-keyshortcuts="ArrowRight"
@@ -419,7 +447,11 @@ export default function Home() {
       {!game ? (
         <Empty className="min-h-64 border">
           <EmptyContent>
-            <Button className="font-normal" disabled={busy} onClick={newGame}>
+            <Button
+              className="font-normal"
+              disabled={busy}
+              onClick={() => void newGame()}
+            >
               <Plus data-icon="inline-start" aria-hidden="true" />
               New Game
             </Button>
@@ -429,9 +461,21 @@ export default function Home() {
         <Card>
           <CardHeader>
             <CardTitle>Table</CardTitle>
-            <CardDescription data-draw-pile>
-              {`${game.pile_count} tiles to draw · ${game.revision} turns played`}
+            <CardDescription className="flex items-center gap-2.5">
+              <span className="draw-pile" data-draw-pile aria-hidden="true" />
+              <span>{`${game.pile_count} tiles to draw · ${game.revision} turns played`}</span>
             </CardDescription>
+            <div
+              role="status"
+              aria-live="polite"
+              className="col-span-full min-h-4 text-xs text-muted-foreground"
+            >
+              {!!displayedGame?.revision && (
+                <span key={displayedGame.revision} className="move-summary">
+                  {displayedGame.action.split(" · ")[0]}
+                </span>
+              )}
+            </div>
             {game && !finished && (
               <CardAction>
                 <Badge variant="secondary">Player {displayedTurn! + 1}’s turn</Badge>
@@ -467,8 +511,17 @@ export default function Home() {
           </CardContent>
         </Card>
       )}
-      {game && (
+      {game && displayedGame && (
         <>
+          <WinProbabilityChart
+            key={displayedGame.id}
+            players={displayedGame.racks.length}
+            probabilities={plottedOdds}
+            exact={exactOdds}
+            pending={pendingOdds}
+            samples={winEstimate?.completed}
+            revision={displayedGame.revision}
+          />
           <div className="grid gap-4 sm:grid-cols-2">
             {game.racks.map((rack, i) => (
               <Card
@@ -480,7 +533,8 @@ export default function Home() {
                 <CardHeader>
                   <CardTitle>Player {i + 1}</CardTitle>
                   <CardDescription>
-                    {rack.length} tiles · {game.opened[i] ? "Opened" : "Needs 30 to open"}
+                    {displayedGame?.racks[i].length ?? rack.length} tiles ·{" "}
+                    {displayedGame?.opened[i] ? "Opened" : "Needs 30 to open"}
                   </CardDescription>
                   <CardAction className="flex items-center gap-2">
                     {finished && game.winners.includes(i) && (
@@ -490,31 +544,26 @@ export default function Home() {
                       variant="secondary"
                       className="font-normal tabular-nums"
                       title={
-                        winEstimate
-                          ? `${winEstimate.label} ${winEstimate.completed} completed simulations; ${winEstimate.censored} unfinished.${winEstimate.pending ? ` Engine refinement: ${winEstimate.engine_completed ?? 0}/${winEstimate.engine_target ?? 8} games complete.` : ""}`
-                          : "Calculating simulated win chance…"
+                        finished
+                          ? "Final result; tied wins split equally."
+                          : winEstimate
+                            ? winEstimate.label
+                            : "Calculating simulated win chance…"
                       }
                       aria-label={`Player ${i + 1} simulated win chance`}
-                      aria-busy={
-                        !finished && (!cachedEstimate || !!cachedEstimate.pending)
-                      }
+                      aria-busy={pendingOdds}
                     >
-                      {!finished && (!cachedEstimate || cachedEstimate.pending) && (
+                      {pendingOdds && (
                         <Spinner
                           data-icon="inline-start"
                           aria-label="Calculating win chance"
                         />
                       )}
-                      {finished
-                        ? `${Math.round(game.winners.includes(i) ? 100 / game.winners.length : 0)}%`
-                        : winEstimate?.probabilities
-                          ? formatWinChance(
-                              winEstimate.probabilities[i],
-                              winEstimate.stage === "exact",
-                            )
-                          : winEstimate && !winEstimate.pending
-                            ? "—"
-                            : "…"}{" "}
+                      {plottedOdds
+                        ? formatWinChance(plottedOdds[i], exactOdds)
+                        : pendingOdds
+                          ? "…"
+                          : "—"}{" "}
                       win
                     </Badge>
                   </CardAction>

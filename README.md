@@ -1,6 +1,8 @@
 # Rummikub Engine
 
-Strategic Rummikub analysis with simulated win probabilities.
+Strategic Rummikub analysis with simulated win probabilities. The spectator
+view gives each player a win-chance bar for the displayed turn. Estimates use
+the visible racks and sample future draws; they are not calibrated odds.
 
 - `engine/` — Python rules, simulator, strategy, FastAPI, and tests.
 - `web/` — shadcn simulation viewer for 2–8 players.
@@ -16,6 +18,8 @@ uv run uvicorn rummikub.api:app --reload
 
 API docs: http://localhost:8000/docs. Bots compare legal candidate moves using sampled win chances within a time budget; play is not proven optimal. Five to eight players use two tile sets.
 
-For the frontend, run `cd web && npm ci && npm run dev` in a second terminal, then open http://localhost:3000.
+For the frontend, run `cd web && npm ci && npm run dev` in a second terminal, then open http://localhost:3000. Use
+Play/Pause or step through the game, and change playback speed from 0.5× to 4×
+without restarting a move. Reduced-motion settings skip tile flights.
 
 Live: https://rummikub-engine.vercel.app · pushes to `main` deploy both services on Vercel.
