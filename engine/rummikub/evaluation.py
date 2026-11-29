@@ -1,8 +1,8 @@
-"""Resumable spectator forecasts under the actual engine policy.
+"""Resumable spectator forecasts with full or fast continuation policies.
 
-Known racks remain fixed; future draws are sampled. Each simulated player uses
-only their own information, through the same policy as the live game. Full engine
-rollouts are expensive, so a signed continuation carries work between requests.
+Known racks remain fixed; future draws are sampled. Interactive mode searches
+the real next move, then uses restricted rollouts. Offline mode searches every
+turn with the live engine. Signed cursors preserve work and root decisions.
 """
 
 import hashlib
@@ -13,6 +13,7 @@ from time import monotonic
 
 from .game import State, step, winners
 from .policy import engine_move
+from .probability import fast_move
 from .search import valid_move
 from .tokens import read_evaluation, sign_evaluation
 
@@ -71,7 +72,9 @@ def recorded_move(state, *, binding, cursor):
     return True, move
 
 
-def forecast(state, *, binding, cursor=None, seconds=2.0, initialize_only=False):
+def forecast(
+    state, *, binding, cursor=None, seconds=2.0, initialize_only=False, fast=False
+):
     start = monotonic()
     won = winners(state)
     if won:
@@ -90,6 +93,8 @@ def forecast(state, *, binding, cursor=None, seconds=2.0, initialize_only=False)
         )
     origin = position_key(state)
     job = read_evaluation(cursor) if cursor else None
+    if job and job.get("fast", False) != fast:
+        job = None
     if job:
         path = prefix_path(job, origin, binding)
         if job["binding"] == binding and path is None:
@@ -118,6 +123,7 @@ def forecast(state, *, binding, cursor=None, seconds=2.0, initialize_only=False)
         job = dict(
             origin=origin,
             binding=binding,
+            fast=fast,
             index=0,
             turns=0,
             world=None,
@@ -144,7 +150,11 @@ def forecast(state, *, binding, cursor=None, seconds=2.0, initialize_only=False)
             if move is not None or not state.pile
             else None,
         )
-    deadline = start if fresh and initialize_only else start + seconds
+    deadline = (
+        start
+        if (fresh and initialize_only) or (fast and job["completed"])
+        else start + seconds
+    )
     while job["index"] < SAMPLES and monotonic() < deadline:
         if job["world"] is None:
             # The same draw samples before/after an expected non-drawing move.
@@ -169,10 +179,12 @@ def forecast(state, *, binding, cursor=None, seconds=2.0, initialize_only=False)
         planned = job["prefix"].get(world_key)
         if planned is not None:
             move = tuple(tuple(m) for m in planned["move"]) if planned["move"] else None
+        elif fast:
+            move = fast_move(world)
         else:
             move, _ = engine_move(world)
         after = step(world, move, False)
-        if job["index"] == 0 and job["prefix_open"]:
+        if not fast and job["index"] == 0 and job["prefix_open"]:
             job["prefix"][world_key] = dict(
                 move=move,
                 next_position=position_key(after)
@@ -187,19 +199,25 @@ def forecast(state, *, binding, cursor=None, seconds=2.0, initialize_only=False)
     expected = job["prefix"].get(origin, {})
     job["expected_move"] = expected.get("move")
     job["next_position"] = expected.get("next_position")
-    pending = job["index"] < SAMPLES
-    refined = not pending and job["completed"] >= 4
+    # Interactive estimates finish after the budget once any games completed.
+    # Keep resuming only if even the first rollout did not finish.
+    pending = job["index"] < SAMPLES and not (fast and job["completed"])
+    refined = not pending and job["completed"] >= (1 if fast else 4)
     if refined:
         probabilities = [v / job["completed"] for v in job["totals"]]
         completed, censored = job["completed"], job["censored"]
         label = "Engine-play estimate: visible racks, sampled future draws, all players use the live engine policy. Limited samples; not perfect play or calibrated odds."
+        if fast:
+            label = "Approximate win chance: live engine next move, then fast restricted rollout play; visible racks and sampled future draws. Not perfect play or calibrated odds."
         if censored:
             label += " Conditional on completed games."
     else:
         probabilities = None
         completed, censored = job["completed"], job["censored"]
         label = (
-            "Calculating win chances using the live engine policy. No simplified estimate is shown."
+            "Calculating approximate win chances."
+            if fast and pending
+            else "Calculating win chances using the live engine policy."
             if pending
             else "Too few engine games completed to estimate win chances."
         )
@@ -207,7 +225,11 @@ def forecast(state, *, binding, cursor=None, seconds=2.0, initialize_only=False)
         probabilities=probabilities,
         completed=completed,
         censored=censored,
-        stage="engine" if refined else "calculating" if pending else "unavailable",
+        stage=("approximate" if fast else "engine")
+        if refined
+        else "calculating"
+        if pending
+        else "unavailable",
         pending=pending,
         cursor=sign_evaluation(job),
         engine_completed=job["completed"],

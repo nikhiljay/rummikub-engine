@@ -149,3 +149,17 @@ reuse, and draw invalidation. The earlier refinement probe describes the previou
 preliminary-estimate UI; it remains as historical timing evidence. Initial loading
 now lasts until the engine batch completes. The engine is still bounded and
 approximate, not proven optimal.
+
+
+### Interactive forecast latency correction — 2026-11-28
+
+The badge now uses the live engine for the next move and fast restricted rollouts
+for the continuation. Full-engine rollout batches remain an offline option.
+`engine/benchmarks/interactive-forecast.json` records seeds 1, 42 and 1000 with
+2, 4 and 8 players: all nine positions completed eight games in one request,
+0.181–1.203 seconds locally. The live policy cache was cleared between positions;
+rollout caches were warm after the first position. These are initial-position
+latency measurements, not evidence of calibration or engine strength.
+
+Two further positions after 24 fast-policy turns finished in one request: 1.003s
+with 45 table tiles (four players), and 0.298s with 12 table tiles (eight players).

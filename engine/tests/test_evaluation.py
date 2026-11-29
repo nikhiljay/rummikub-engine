@@ -187,7 +187,7 @@ def test_live_step_reuses_signed_plan_after_server_cache_loss(
 
     state = position(((9, 10, 11, 0), (22, 23, 24)))
     expected = policy.engine_move(state)[0]
-    before = evaluation.forecast(state, binding="test:0", seconds=10)
+    before = evaluation.forecast(state, binding="test:0", seconds=10, fast=True)
     policy._choose.cache_clear()
     monkeypatch.setattr(
         simulation, "engine_move", lambda _: pytest.fail("recorded plan was recomputed")
@@ -216,7 +216,7 @@ def test_live_step_reuses_signed_plan_after_server_cache_loss(
         )
         .json()
     )
-    assert replayed["stage"] == "engine"
+    assert replayed["stage"] == "approximate"
     assert replayed["probabilities"] == before["probabilities"]
 
 
@@ -245,7 +245,7 @@ def test_slow_forecast_can_rebase_across_multiple_expected_turns(simple_engine):
 
 def test_stale_or_tampered_plan_cannot_force_a_move(simple_engine):
     state = position(((9, 10, 11, 0), (22, 23, 24)))
-    before = evaluation.forecast(state, binding="test:0", seconds=10)
+    before = evaluation.forecast(state, binding="test:0", seconds=10, fast=True)
     drawn = step(state, None, False)
     assert evaluation.recorded_move(
         drawn, binding="test:1", cursor=before["cursor"]
@@ -272,3 +272,40 @@ def test_expected_pass_with_empty_pile_preserves_forecast():
     )
     assert result["stage"] == "engine"
     assert result["probabilities"] == before["probabilities"]
+
+
+def test_interactive_forecast_only_searches_real_next_move(simple_engine):
+    state = deal(42)
+    result = evaluation.forecast(state, binding="fast:0", fast=True, seconds=3)
+    assert not result["pending"]
+    assert result["stage"] == "approximate"
+    assert sum(result["probabilities"]) == pytest.approx(1)
+    assert len(simple_engine) == 1
+    assert len(read_evaluation(result["cursor"])["prefix"]) == 1
+    assert "Not perfect play" in result["label"]
+
+
+def test_interactive_forecast_does_not_resume_completed_batch(simple_engine):
+    state = position(((9, 10, 11, 0), (22, 23, 24)))
+    before = evaluation.forecast(state, binding="fast:0", fast=True, seconds=3)
+    move, _ = policy.engine_move(state)
+    result = evaluation.forecast(
+        step(state, move, False), binding="fast:1", fast=True, cursor=before["cursor"]
+    )
+    assert result["probabilities"] == before["probabilities"]
+    assert result["completed"] == before["completed"]
+    assert not result["pending"]
+
+
+def test_interactive_forecast_resumes_if_budget_expires_before_first_game(
+    simple_engine,
+):
+    state = deal(42)
+    before = evaluation.forecast(state, binding="fast:0", fast=True, seconds=0)
+    assert before["pending"] and before["probabilities"] is None
+    after = evaluation.forecast(
+        state, binding="fast:0", fast=True, cursor=before["cursor"], seconds=3
+    )
+    assert not after["pending"]
+    assert after["probabilities"] is not None
+    assert len(simple_engine) == 1

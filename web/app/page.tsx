@@ -34,7 +34,8 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 type WinEstimate = {
   pending?: boolean;
   cursor?: string | null;
-  stage?: "preliminary" | "calculating" | "unavailable" | "engine" | "exact";
+  stage?:
+    "approximate" | "preliminary" | "calculating" | "unavailable" | "engine" | "exact";
   engine_completed?: number;
   engine_target?: number;
   probabilities: number[] | null;

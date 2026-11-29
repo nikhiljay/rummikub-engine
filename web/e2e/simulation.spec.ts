@@ -20,7 +20,7 @@ test("deal, step, play, pause and mobile layout", async ({ page }, testInfo) => 
     ).toHaveCount(n);
     await expect(
       page.getByLabel("Player 1 simulated win chance", { exact: true }),
-    ).toHaveAttribute("aria-busy", "true");
+    ).toHaveText(/\d+%/, { timeout: 15000 });
     await expect(page.getByText("Playing", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Step", exact: true }).click();
     await expect(page.getByText(/1 turns played/)).toBeVisible();
@@ -425,7 +425,7 @@ test("dark mode follows system preference and remembers the toggle", async ({
   await page.getByRole("button", { name: "New Game", exact: true }).click();
   await expect(
     page.getByLabel("Player 1 simulated win chance", { exact: true }),
-  ).toHaveAttribute("aria-busy", "true");
+  ).toHaveText(/\d+%/, { timeout: 15000 });
   await page.screenshot({ path: testInfo.outputPath("dark.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
@@ -433,7 +433,7 @@ test("dark mode follows system preference and remembers the toggle", async ({
   ).toBe(true);
 });
 
-test("only engine estimates are displayed and their plan accompanies live steps", async ({
+test("legacy preliminary estimates stay hidden and recorded plans accompany live steps", async ({
   page,
 }) => {
   const game = {
