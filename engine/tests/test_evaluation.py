@@ -401,7 +401,7 @@ def test_progressive_batches_accumulate_and_stop_without_resampling(
 ):
     state = deal(42)
     cursor = None
-    for count in (8, 16, 32, 64, 128):
+    for count in (32, 64, 128, 256):
         result = evaluation.forecast(
             state,
             binding="progress:0",
@@ -411,10 +411,10 @@ def test_progressive_batches_accumulate_and_stop_without_resampling(
             seconds=10,
         )
         assert result["completed"] == count
-        assert result["pending"] == (count < 128)
+        assert result["pending"] == (count < 256)
         assert sum(result["probabilities"]) == pytest.approx(1)
         cursor = result["cursor"]
-    assert len(simple_engine) == 1
+    assert len(simple_engine) == 4
     repeated = evaluation.forecast(
         state,
         binding="progress:0",
@@ -423,7 +423,70 @@ def test_progressive_batches_accumulate_and_stop_without_resampling(
         cursor=cursor,
     )
     assert repeated["probabilities"] == result["probabilities"]
-    assert repeated["completed"] == 128
-    monkeypatch.setattr(evaluation, "INTERACTIVE_SAMPLES", 128)
+    assert repeated["completed"] == 256
+    monkeypatch.setattr(evaluation, "INTERACTIVE_SAMPLES", 256)
     single = evaluation.forecast(state, binding="single:0", fast=True, seconds=10)
     assert single["probabilities"] == result["probabilities"]
+
+
+def test_progressive_round_policy_is_shared_across_hidden_draw_orders(simple_engine):
+    state = deal(42)
+    first = evaluation.forecast(
+        state, binding="round:0", fast=True, progressive=True, seconds=10
+    )
+    assert first["completed"] == 32
+    assert len(simple_engine) == len(state.racks)
+    changed = replace(state, pile=tuple(reversed(state.pile)))
+    second = evaluation.forecast(
+        changed, binding="round2:0", fast=True, progressive=True, seconds=10
+    )
+    assert second["probabilities"] == first["probabilities"]
+    assert len(simple_engine) == len(state.racks)
+
+
+def test_screenshot_fixture_conserves_tiles_and_has_no_three_eights():
+    import json
+    from pathlib import Path
+
+    data = json.loads(
+        (
+            Path(__file__).parents[1]
+            / "benchmarks/fixtures/user-position-2026-11-29.json"
+        ).read_text()
+    )
+    state = evaluation.restore(data)
+    assert tuple(map(len, state.racks)) == (19, 18, 8, 7)
+    assert len(state.pile) == 36
+    assert Counter(
+        state.pile + tuple(t for rack in state.racks + state.table for t in rack)
+    ) == Counter(DECK)
+    assert (
+        7 not in state.racks[2]
+    )  # No red eight: don't justify the estimate with a nonexistent meld.
+    assert sum(tile % 13 == 7 for tile in state.racks[2]) == 2
+
+
+def test_progressive_round_decisions_survive_server_cache_loss(
+    simple_engine, monkeypatch
+):
+    state = deal(42)
+    before = evaluation.forecast(
+        state, binding="cold:0", fast=True, progressive=True, seconds=10
+    )
+    assert before["completed"] == 32
+    policy._choose.cache_clear()
+    monkeypatch.setattr(
+        evaluation,
+        "engine_move",
+        lambda _: pytest.fail("recorded first-round policy was searched again"),
+    )
+    after = evaluation.forecast(
+        state,
+        binding="cold:0",
+        fast=True,
+        progressive=True,
+        seconds=10,
+        cursor=before["cursor"],
+    )
+    assert after["completed"] == 64
+    assert after["pending"] and after["probabilities"] is not None

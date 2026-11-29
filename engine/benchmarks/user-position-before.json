@@ -1,0 +1,15 @@
+{
+  "probabilities": [
+    0.22692307692307692,
+    0.2423076923076923,
+    0.3769230769230769,
+    0.15384615384615385
+  ],
+  "completed": 128,
+  "censored": 0,
+  "stage": "approximate",
+  "pending": false,
+  "engine_completed": 128,
+  "engine_target": 128,
+  "label": "Approximate win chance from 128 completed simulations: the engine\u2019s next move, then faster play with checks for immediate wins. Includes sampling uncertainty. Not perfect play or calibrated odds."
+}

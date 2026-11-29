@@ -13,14 +13,14 @@ from time import monotonic
 
 from .forecast_policy import forecast_move
 from .game import State, step, winners
-from .policy import engine_move
+from .policy import engine_move, information
 from .search import valid_move
 from .tokens import read_evaluation, sign_evaluation
 
 SAMPLES = 8
 INTERACTIVE_SAMPLES = 64
 MIN_INTERACTIVE_SAMPLES = 8
-ESTIMATOR_VERSION = 4
+ESTIMATOR_VERSION = 5
 TURN_LIMIT = 400
 
 
@@ -95,7 +95,8 @@ def forecast(
     progressive=False,
 ):
     start = monotonic()
-    target = 128 if fast and progressive else INTERACTIVE_SAMPLES if fast else SAMPLES
+    target = 256 if fast and progressive else INTERACTIVE_SAMPLES if fast else SAMPLES
+    minimum = 32 if fast and progressive else MIN_INTERACTIVE_SAMPLES
     won = winners(state)
     if won:
         return dict(
@@ -179,6 +180,7 @@ def forecast(
             world=None,
             prefix={origin: replacement_plan} if replacement_plan is not None else {},
             projected={},
+            round_plans={},
             prefix_open=True,
             totals=[0.0] * len(state.racks),
             completed=0,
@@ -230,7 +232,9 @@ def forecast(
     world = restore(job["world"]) if job["world"] is not None else None
     canonical_pile = sorted(state.pile)
     # Return a small first batch, then double accumulated evidence per response.
-    batch_target = min(target, max(8, job["index"] * 2)) if progressive else target
+    batch_target = (
+        min(target, max(minimum, job["index"] * 2)) if progressive else target
+    )
     while job["index"] < batch_target and monotonic() < deadline:
         if world is None:
             # The same draw samples before/after an expected non-drawing move.
@@ -258,6 +262,19 @@ def forecast(
             planned = job["projected"].get(world_key)
         if planned is not None:
             move = tuple(tuple(m) for m in planned["move"]) if planned["move"] else None
+        elif (
+            fast
+            and progressive
+            and job["turns"] + job["world_start_depth"] < len(world.racks)
+        ):
+            # Decisions depend only on the acting player's information. Before
+            # that player's first draw, these decisions are shared across worlds.
+            key = hashlib.sha256(json.dumps(information(world)).encode()).hexdigest()
+            if key not in job["round_plans"]:
+                chosen, _ = engine_move(world)
+                job["round_plans"][key] = chosen
+            raw = job["round_plans"][key]
+            move = tuple(tuple(m) for m in raw) if raw is not None else None
         elif fast:
             move = forecast_move(
                 world,
@@ -299,7 +316,7 @@ def forecast(
         fast and not progressive and job["completed"] >= MIN_INTERACTIVE_SAMPLES
     )
     refined = (progressive or not pending) and job["completed"] >= (
-        MIN_INTERACTIVE_SAMPLES if fast else 4
+        minimum if fast else 4
     )
     if fast and not pending:
         job["finished"] = True
@@ -316,6 +333,8 @@ def forecast(
             ]
         if fast:
             label = f"Approximate win chance from {completed} completed simulations: the engine’s next move, then faster play with checks for immediate wins. Includes sampling uncertainty. Not perfect play or calibrated odds."
+        if fast and progressive:
+            label = f"Approximate win chance from {completed} simulations: all players use the live engine for the next round, then faster continuation. Sampling error and model error remain; not calibrated odds."
         if censored:
             label += " Conditional on completed games."
     else:

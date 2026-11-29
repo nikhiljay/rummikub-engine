@@ -234,3 +234,54 @@ conditioned on, not the approximation of all later moves. A single observed
 outcome per checkpoint, short fixed seed range, and a time-bounded reference
 policy do not establish calibration. See `engine/benchmarks/continuation-20260.json`;
 reproduce with `uv run python -m benchmarks.continuation` from `engine/`.
+
+
+### Progressive estimate audit — 2026-11-29
+
+Refinement adds Monte Carlo samples, not search depth. The first published batch
+now contains 32 games rather than eight, with cumulative targets 64/128/256.
+All players' next turns use the live engine, with decisions shared across sampled
+draw orders and retained in signed continuations. Later turns still use the fast
+approximate policy. This reduces early sampling noise; it does not establish
+optimal-play probabilities.
+
+Two fixed four-player suites compare commit `64f9e4a` against this revision.
+Positions are selected after 8/16/24 fast-policy turns, before observing outcomes.
+Each reference outcome follows the live engine on the original draw pile.
+
+| Suite | Positions | Mean largest update (before → after) | Multiclass Brier (before → after) |
+|---|---:|---:|---:|
+| Initial, seeds 8100–8111 | 12 | 12.46 → 6.51 pp | 0.7294 → 0.7105 |
+| Independent, seeds 8200–8235 | 36 | 12.89 → 7.25 pp | 0.6503 → 0.6628 |
+
+Lower Brier is better. The independent result is slightly worse: **no accuracy
+improvement is established**. One outcome per position and a bounded reference
+engine cannot certify calibration. More samples reduce sampling noise but do not
+remove continuation-policy bias. The first suite improved in seven cases and
+worsened in five. All 36 independent positions completed both forecasts and the
+reference game. Raw histories and states are retained in `refinement-accuracy.json`
+and `refinement-validation.json` under `engine/benchmarks/`. Three parallel
+workers and baseline-first cache warming make their timing unsuitable for latency
+comparisons.
+
+A separate nine-position initial-response probe (2/4/8 players, seeds 1/42/1000)
+cleared the live decision cache between positions. First numeric results took
+0.40–4.07 seconds locally across one or two requests, excluding network/polling.
+Lower-level caches may be warm. See `refinement-first-latency.json`. The previous
+position's bars remain muted while the new estimate is pending.
+
+The screenshot fixture `fixtures/user-position-2026-11-29.json` conserves all
+106 tiles and explicitly excludes a red eight from Player 3's rack. The unknown
+pile order is reconstructed canonically and randomized for forecasts. At 256
+samples Player 4 rises from roughly 15% to 20%; this is not a verified true win
+probability. A full-engine eight-game probe took about a minute and is too small
+to serve as probability ground truth. All three screenshot results are retained
+as `user-position-before.json`, `user-position-after.json`, and
+`user-position-full-engine.json`.
+
+Reproduce from the repository root:
+
+```sh
+uv run --directory engine python -m benchmarks.refinement_accuracy
+uv run --directory engine python -m benchmarks.refinement_validation
+```

@@ -1,0 +1,65 @@
+[
+  {
+    "players": 2,
+    "seed": 1,
+    "first_seconds": 2.282,
+    "requests": 2,
+    "samples": 32
+  },
+  {
+    "players": 2,
+    "seed": 42,
+    "first_seconds": 1.334,
+    "requests": 1,
+    "samples": 32
+  },
+  {
+    "players": 2,
+    "seed": 1000,
+    "first_seconds": 0.397,
+    "requests": 1,
+    "samples": 32
+  },
+  {
+    "players": 4,
+    "seed": 1,
+    "first_seconds": 3.168,
+    "requests": 2,
+    "samples": 32
+  },
+  {
+    "players": 4,
+    "seed": 42,
+    "first_seconds": 2.16,
+    "requests": 2,
+    "samples": 32
+  },
+  {
+    "players": 4,
+    "seed": 1000,
+    "first_seconds": 0.454,
+    "requests": 1,
+    "samples": 32
+  },
+  {
+    "players": 8,
+    "seed": 1,
+    "first_seconds": 4.074,
+    "requests": 2,
+    "samples": 32
+  },
+  {
+    "players": 8,
+    "seed": 42,
+    "first_seconds": 2.834,
+    "requests": 2,
+    "samples": 32
+  },
+  {
+    "players": 8,
+    "seed": 1000,
+    "first_seconds": 2.774,
+    "requests": 2,
+    "samples": 32
+  }
+]

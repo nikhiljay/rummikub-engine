@@ -40,18 +40,20 @@ The personal Vercel project is `rummikub-engine`, connected to `nikhiljay/rummik
 ### Spectator win estimates
 
 `POST /games/{id}/probabilities` accepts the signed snapshot, revision, and an
-optional signed evaluation `cursor`. Interactive forecasts search the next move
-with the live engine, then progressively simulate up to 128 games with the fast
-restricted rollout policy. During the next round, players holding at most eight tiles also get
-a cached 25ms MILP check for an immediate winning rearrangement. Timeouts are
-inconclusive; only a feasible complete rack clearance overrides the fast move.
+optional signed evaluation `cursor`. Interactive forecasts use the live engine for
+every player in the next round, then use the fast continuation policy for the rest of each simulated game. They
+progressively simulate up to 256 games. First-round decisions are keyed only by
+the acting player’s available information and retained in the signed cursor.
+They are reused across sampled worlds and server instances, avoiding repeated
+searches and inconsistent continuation policies. Offline non-progressive fast
+forecasts retain their cheaper tactical continuation.
 The two-second soft budget includes the root search. A search or single rollout
-move can overrun it. After the budget, at least eight completed games are required
+move can overrun it. After the budget, at least 32 completed games are required
 before returning a number. Otherwise the cursor resumes work. If the verified next
 move ends the game, the prediction is exact immediately and requires no simulations.
 
-The first response targets eight completed games, then subsequent responses target
-16, 32, 64, and 128 in total. The same accumulated outcomes are retained, rather
+The first response targets 32 completed games, then subsequent responses target
+64, 128, and 256 in total. The same accumulated outcomes are retained, rather
 than restarting each batch. A response can have both numeric probabilities and
 `pending: true`. This increases sampling evidence, not search depth; the rollout
 policy stays the same. Refinement stops at the target or when the position changes.

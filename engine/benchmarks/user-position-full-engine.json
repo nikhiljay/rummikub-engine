@@ -1,0 +1,15 @@
+{
+  "probabilities": [
+    0.5,
+    0.0,
+    0.5,
+    0.0
+  ],
+  "completed": 8,
+  "censored": 0,
+  "stage": "engine",
+  "pending": false,
+  "engine_completed": 8,
+  "engine_target": 8,
+  "label": "Engine-play estimate: visible racks, sampled future draws, all players use the live engine policy. Limited samples; not perfect play or calibrated odds."
+}
