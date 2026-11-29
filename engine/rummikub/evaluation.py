@@ -13,7 +13,7 @@ from time import monotonic
 
 from .game import State, step, winners
 from .policy import engine_move
-from .probability import estimate
+from .search import valid_move
 from .tokens import read_evaluation, sign_evaluation
 
 SAMPLES = 8
@@ -36,7 +36,42 @@ def restore(data):
     )
 
 
-def forecast(state, *, binding, cursor=None, seconds=2.0, preview_first=False):
+def prefix_path(job, origin, binding):
+    """Return recorded non-drawing transitions to this exact revision/position."""
+    old_game, old_revision = job["binding"].rsplit(":", 1)
+    game, revision = binding.rsplit(":", 1)
+    if old_game != game:
+        raise ValueError("Evaluation continuation belongs to a different game")
+    distance = int(revision) - int(old_revision)
+    if not 0 <= distance <= TURN_LIMIT:
+        return None
+    current = job["origin"]
+    path = []
+    for _ in range(distance):
+        plan = job["prefix"].get(current)
+        if not plan or not plan.get("next_position"):
+            return None
+        path.append((current, plan))
+        current = plan["next_position"]
+    return path if current == origin else None
+
+
+def recorded_move(state, *, binding, cursor):
+    """Use an authenticated engine decision instead of searching it again."""
+    job = read_evaluation(cursor)
+    origin = position_key(state)
+    if prefix_path(job, origin, binding) is None:
+        return False, None
+    plan = job["prefix"].get(origin)
+    if plan is None:
+        return False, None
+    move = tuple(tuple(m) for m in plan["move"]) if plan["move"] else None
+    if not valid_move(state, move):
+        raise ValueError("Recorded engine move is not legal for this position")
+    return True, move
+
+
+def forecast(state, *, binding, cursor=None, seconds=2.0, initialize_only=False):
     start = monotonic()
     won = winners(state)
     if won:
@@ -56,39 +91,33 @@ def forecast(state, *, binding, cursor=None, seconds=2.0, preview_first=False):
     origin = position_key(state)
     job = read_evaluation(cursor) if cursor else None
     if job:
-        old_game, old_revision = job["binding"].rsplit(":", 1)
-        game, revision = binding.rsplit(":", 1)
-        if old_game != game:
-            raise ValueError("Evaluation continuation belongs to a different game")
-        if job["binding"] == binding:
-            if job["origin"] != origin:
-                raise ValueError(
-                    "Evaluation continuation belongs to a different position"
-                )
-        elif (
-            int(revision) == int(old_revision) + 1
-            and job.get("next_position") == origin
-        ):
-            # Every sampled path starts with this expected, non-drawing move.
-            # Reuse the actual paths and outcomes, rather than smoothing numbers.
+        path = prefix_path(job, origin, binding)
+        if job["binding"] == binding and path is None:
+            raise ValueError("Evaluation continuation belongs to a different position")
+        if path is None:
+            # A draw or unpredicted move changes the conditioned position.
+            job = None
+        elif path:
+            # Evaluation requests can lag several live moves. Preserve the whole
+            # recorded prefix, not just an immediately preceding revision.
             if job["world"] is not None:
                 world = restore(job["world"])
-                if position_key(world) == job["origin"]:
-                    move = tuple(tuple(m) for m in job["expected_move"])
-                    job["world"] = asdict(step(world, move, False))
-                    job["turns"] += 1
+                for source, plan in path:
+                    if position_key(world) == source:
+                        move = (
+                            tuple(tuple(m) for m in plan["move"])
+                            if plan["move"]
+                            else None
+                        )
+                        world = step(world, move, False)
+                        job["turns"] += 1
+                job["world"] = asdict(world)
             job.update(origin=origin, binding=binding)
-            job.pop("next_position", None)
-        else:
-            # Draws, a different chosen move, or skipped history need a fresh forecast.
-            job = None
     fresh = job is None
     if fresh:
-        preview = estimate(state, samples=16, seed=0, seconds=0.5)
         job = dict(
             origin=origin,
             binding=binding,
-            preview=preview,
             index=0,
             turns=0,
             world=None,
@@ -106,14 +135,16 @@ def forecast(state, *, binding, cursor=None, seconds=2.0, preview_first=False):
         and job["index"] == 0
         and job["prefix_open"]
         and (job["world"] is None or position_key(restore(job["world"])) == origin)
-        and not (fresh and preview_first)
+        and not (fresh and initialize_only)
     ):
         move, _ = engine_move(state)
         job["prefix"][origin] = dict(
             move=move,
-            next_position=position_key(step(state, move, False)) if move else None,
+            next_position=position_key(step(state, move, False))
+            if move is not None or not state.pile
+            else None,
         )
-    deadline = start if fresh and preview_first else start + seconds
+    deadline = start if fresh and initialize_only else start + seconds
     while job["index"] < SAMPLES and monotonic() < deadline:
         if job["world"] is None:
             # The same draw samples before/after an expected non-drawing move.
@@ -143,9 +174,12 @@ def forecast(state, *, binding, cursor=None, seconds=2.0, preview_first=False):
         after = step(world, move, False)
         if job["index"] == 0 and job["prefix_open"]:
             job["prefix"][world_key] = dict(
-                move=move, next_position=position_key(after) if move else None
+                move=move,
+                next_position=position_key(after)
+                if move is not None or not world.pile
+                else None,
             )
-            if move is None:
+            if move is None and world.pile:
                 job["prefix_open"] = False
         world = after
         job["world"] = asdict(world)
@@ -162,18 +196,18 @@ def forecast(state, *, binding, cursor=None, seconds=2.0, preview_first=False):
         if censored:
             label += " Conditional on completed games."
     else:
-        probabilities = job["preview"]["probabilities"]
-        completed, censored = job["preview"]["completed"], job["preview"]["censored"]
-        label = "Preliminary estimate from simplified rollouts. " + (
-            "Refining with the live engine policy."
+        probabilities = None
+        completed, censored = job["completed"], job["censored"]
+        label = (
+            "Calculating win chances using the live engine policy. No simplified estimate is shown."
             if pending
-            else "Too few engine games finished to replace the preliminary estimate."
+            else "Too few engine games completed to estimate win chances."
         )
     return dict(
         probabilities=probabilities,
         completed=completed,
         censored=censored,
-        stage="engine" if refined else "preliminary",
+        stage="engine" if refined else "calculating" if pending else "unavailable",
         pending=pending,
         cursor=sign_evaluation(job),
         engine_completed=job["completed"],

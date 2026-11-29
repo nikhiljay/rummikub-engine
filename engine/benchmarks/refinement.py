@@ -19,7 +19,7 @@ def main():
         for _ in range(30):
             t = monotonic()
             result = forecast(
-                state, binding=f"probe-{seed}:0", cursor=cursor, preview_first=True
+                state, binding=f"probe-{seed}:0", cursor=cursor, initialize_only=True
             )
             cursor = result["cursor"]
             rows.append(

@@ -40,18 +40,18 @@ The personal Vercel project is `rummikub-engine`, connected to `nikhiljay/rummik
 ### Spectator win estimates
 
 `POST /games/{id}/probabilities` accepts the signed snapshot, revision, and an
-optional signed evaluation `cursor`. A first request returns a quick preliminary
-estimate from up to 16 simplified rollouts within a 0.5-second soft budget.
-Subsequent requests resume eight full games using `policy.engine_move`, the same
-policy used by live players. Each continuation has a two-second soft budget;
-an individual search can overrun it. A position can require many requests.
+optional signed evaluation `cursor`. The first request initializes a job. Later
+requests resume eight full games using `policy.engine_move`, the same policy used
+by live players. Each continuation has a two-second soft budget; an individual
+search can overrun it. A position can require many requests, sometimes over a minute.
 
-The response identifies `stage` (`preliminary`, `engine`, or `exact`), `pending`,
-`engine_completed`, `engine_target`, and `cursor`. The browser retains the initial
-percentage and spinner while refinement runs, then replaces it with engine-play
-results once the batch finishes with at least four completed games. Unfinished
-games at 400 turns are censored, not losses. Too few completed games leave the
-preliminary result explicitly labeled as such. Terminal results are exact.
+The response identifies `stage` (`calculating`, `engine`, `exact`, or `unavailable`),
+`pending`, `engine_completed`, `engine_target`, and `cursor`. No simplified preliminary
+percentage is returned or displayed. The badge shows a loading indicator until the
+batch finishes with at least four completed games. Games unfinished at 400 turns
+are censored, not losses. Too few completed games produce an unavailable result.
+Terminal results are exact. An old turn's percentage is not presented as the current
+position's estimate; during animations, estimates follow the position being shown.
 
 Spectator racks are known; future pile order is sampled. Each simulated player's
 policy still sees only its own rack, the public table, rack counts and opening
@@ -61,23 +61,22 @@ engine forecasts inside each decision. This models our engine, not perfect play.
 Eight samples are coarse and uncalibrated; even 0% or 100% is not a guarantee.
 
 Policy decisions share an information-only cache and a seed derived from that
-information, rather than the revision number. Signed continuations preserve the
-common sequence of predicted non-drawing moves and outcomes across requests and
-instances. If the next actual move matches that sequence, the forecast reuses its
-sampled continuations instead of rerolling them. A draw, different move, or skipped
-history restarts evaluation from the resulting position. This also supports
-future human positions: evaluate the actual resulting state assuming engine play
-resumes, without judging a past move using a later draw.
+information. Signed continuations preserve the common sequence of predicted
+non-drawing moves and outcomes across requests and instances. The viewer sends its
+latest evaluation cursor with `/step` as `evaluation_cursor`. The server verifies
+its signature, game, revision path, full position and move legality, then executes
+the recorded engine decision instead of searching it again on a cold instance.
+If no applicable plan exists, the regular live engine chooses the move.
 
-The viewer caches estimates per game/turn, resumes work in the background, and
-keeps the last available percentage visible. Tooltips identify preliminary vs
-engine-play estimates, completed samples, refinement progress, and stale turns.
-Frequent draws or rapid skipping can prevent refinement from finishing until play
+A completed forecast follows matching non-drawing moves without resampling, even
+when a response lags several turns. Draws or unpredicted moves restart evaluation
+from the resulting position. There is no percentage smoothing or freezing across
+changed information. Future human move grading must use the actor's information;
+these spectator forecasts should not be used to unfairly grade hidden-information
+decisions using opponents' known racks.
+
+Frequent draws or rapid skipping can prevent evaluation from finishing until play
 pauses. These estimates are separate from `/analyze` hidden-rack candidate scores.
-
-The process-local decision cache is an optimization, not persistent game storage.
-Cold instances may choose different equally ranked or time-limited plans; a move
-that differs from the recorded prediction invalidates that forecast continuation.
 
 
 ### Bounded strategic move selection

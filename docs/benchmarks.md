@@ -136,3 +136,16 @@ These timings exclude network and polling delays. Incomplete cases stopped at th
 30-request benchmark cap; the UI can continue them. Full-engine forecasts can
 take over a minute, especially after draws create different continuations. The
 preliminary estimate is deliberately labeled and stays visible during refinement.
+
+
+### Consistency correction — 2026-11-28
+
+The viewer no longer displays simplified preliminary percentages or carries an
+old position's number into a new position. Live steps accept the authenticated
+forecast plan, avoiding a different plan being chosen by a cold server. Prefix
+reuse now covers multiple intervening predicted turns. Regression tests include
+live API execution with an empty policy cache, signed-plan validation, multi-turn
+reuse, and draw invalidation. The earlier refinement probe describes the previous
+preliminary-estimate UI; it remains as historical timing evidence. Initial loading
+now lasts until the engine batch completes. The engine is still bounded and
+approximate, not proven optimal.

@@ -34,7 +34,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 type WinEstimate = {
   pending?: boolean;
   cursor?: string | null;
-  stage?: "preliminary" | "engine" | "exact";
+  stage?: "preliminary" | "calculating" | "unavailable" | "engine" | "exact";
   engine_completed?: number;
   engine_target?: number;
   probabilities: number[] | null;
@@ -64,6 +64,10 @@ export default function Home() {
     [error, setError] = useState("");
   const [estimates, setEstimates] = useState<Record<string, WinEstimate>>({});
   const [estimating, setEstimating] = useState(false);
+  const estimatesRef = useRef(estimates);
+  useEffect(() => {
+    estimatesRef.current = estimates;
+  }, [estimates]);
   const estimateAbort = useRef<AbortController | null>(null);
   const lock = useRef(false);
   const history = useRef<Game[]>([]);
@@ -99,13 +103,27 @@ export default function Home() {
       const controller = new AbortController();
       abort.current = controller;
       try {
+        const beforeRequest = current.current;
+        const evaluationCursor =
+          path.endsWith("/step") && beforeRequest
+            ? Object.entries(estimatesRef.current)
+                .filter(
+                  ([key, value]) =>
+                    key.startsWith(`${beforeRequest.id}:`) &&
+                    Number(key.split(":")[1]) <= beforeRequest.revision &&
+                    value.cursor,
+                )
+                .sort(
+                  ([a], [b]) => Number(b.split(":")[1]) - Number(a.split(":")[1]),
+                )[0]?.[1].cursor
+            : undefined;
         const r = replay
           ? null
           : await fetch("/api/games" + path, {
               signal: controller.signal,
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(body),
+              body: JSON.stringify({ ...body, evaluation_cursor: evaluationCursor }),
             });
         const data: Game & { detail?: unknown } = replay
           ? { ...replay.game }
@@ -260,6 +278,8 @@ export default function Home() {
           });
           if (!response.ok) throw new Error("Estimate unavailable");
           const result: WinEstimate = await response.json();
+          // Older in-flight deployments may still return a preliminary number.
+          if (result.stage === "preliminary") result.probabilities = null;
           if (!controller.signal.aborted)
             setEstimates((saved) => ({ ...saved, [estimateKey]: result }));
         } catch {
@@ -272,9 +292,7 @@ export default function Home() {
                 completed: saved[estimateKey]?.completed ?? 0,
                 censored: saved[estimateKey]?.censored ?? 0,
                 pending: false,
-                label: saved[estimateKey]?.probabilities
-                  ? "Preliminary estimate; engine refinement unavailable for this turn."
-                  : "Simulated win chance unavailable for this turn.",
+                label: "Engine win chance unavailable for this turn.",
               },
             }));
         } finally {
@@ -288,17 +306,8 @@ export default function Home() {
     };
   }, [game, estimateKey, cachedEstimate, previousEstimate, estimating]);
   const displayedGame = animating && previous ? previous : game;
-  const estimateRevision = displayedGame
-    ? Object.keys(estimates)
-        .filter(
-          (key) => key.startsWith(`${displayedGame.id}:`) && estimates[key].probabilities,
-        )
-        .map((key) => Number(key.split(":")[1]))
-        .filter((revision) => revision <= displayedGame.revision)
-        .sort((a, b) => b - a)[0]
-    : undefined;
   const winEstimate = displayedGame
-    ? estimates[`${displayedGame.id}:${estimateRevision ?? displayedGame.revision}`]
+    ? estimates[`${displayedGame.id}:${displayedGame.revision}`]
     : undefined;
   const displayedTurn = animating && previous ? previous.turn : game?.turn;
   const finished = !!game?.winners.length && !animating;
@@ -475,7 +484,7 @@ export default function Home() {
                       className="font-normal tabular-nums"
                       title={
                         winEstimate
-                          ? `${estimateRevision !== undefined && estimateRevision !== displayedGame?.revision ? `Updating; showing turn ${estimateRevision}. ` : ""}${winEstimate.label} ${winEstimate.completed} completed simulations; ${winEstimate.censored} unfinished.${winEstimate.pending ? ` Engine refinement: ${winEstimate.engine_completed ?? 0}/${winEstimate.engine_target ?? 8} games complete.` : ""}`
+                          ? `${winEstimate.label} ${winEstimate.completed} completed simulations; ${winEstimate.censored} unfinished.${winEstimate.pending ? ` Engine refinement: ${winEstimate.engine_completed ?? 0}/${winEstimate.engine_target ?? 8} games complete.` : ""}`
                           : "Calculating simulated win chance…"
                       }
                       aria-label={`Player ${i + 1} simulated win chance`}
@@ -493,7 +502,7 @@ export default function Home() {
                         ? `${Math.round(game.winners.includes(i) ? 100 / game.winners.length : 0)}%`
                         : winEstimate?.probabilities
                           ? `${Math.round(winEstimate.probabilities[i] * 100)}%`
-                          : winEstimate
+                          : winEstimate && !winEstimate.pending
                             ? "—"
                             : "…"}{" "}
                       win

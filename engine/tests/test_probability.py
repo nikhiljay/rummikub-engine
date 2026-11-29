@@ -59,7 +59,9 @@ def test_probability_endpoint_uses_authenticated_revision():
     url = f"/games/{game['id']}/probabilities"
     response = client.post(url, json={"token": game["token"], "revision": 0})
     assert response.status_code == 200
-    assert len(response.json()["probabilities"]) == 2
+    assert response.json()["probabilities"] is None
+    assert response.json()["pending"]
+    assert response.json()["stage"] == "calculating"
     assert response.json()["revision"] == 0
     assert (
         client.post(url, json={"token": game["token"], "revision": 1}).status_code

@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from .evaluation import forecast
+from .evaluation import forecast, recorded_move
 from .game import deal, step, winners
 from .policy import engine_move
 from .rules import display_meld
@@ -26,6 +26,7 @@ class NewGame(BaseModel):
 class Advance(BaseModel):
     revision: int = Field(ge=0)
     token: str | None = Field(default=None, max_length=16000)
+    evaluation_cursor: str | None = Field(default=None, max_length=256000)
 
 
 class EvaluationRequest(Advance):
@@ -80,7 +81,18 @@ def advance(id: str, request: Advance):
         raise HTTPException(409, "Game has already advanced. Start a new game.")
     if winners(state):
         return snapshot(id, record)
-    move, decision = engine_move(state)
+    found, move = False, None
+    if request.evaluation_cursor:
+        try:
+            found, move = recorded_move(
+                state, binding=f"{id}:{revision}", cursor=request.evaluation_cursor
+            )
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+    if found:
+        decision = dict(policy="recorded engine plan", cached=True, elapsed=0)
+    else:
+        move, decision = engine_move(state)
     after = step(state, move, False)
     count = len(state.racks[state.turn]) - len(after.racks[state.turn])
     action = f"Player {state.turn + 1}: " + (
@@ -113,7 +125,10 @@ def probabilities(id: str, request: EvaluationRequest):
         raise HTTPException(409, "Snapshot revision mismatch")
     try:
         result = forecast(
-            state, binding=f"{id}:{revision}", cursor=request.cursor, preview_first=True
+            state,
+            binding=f"{id}:{revision}",
+            cursor=request.cursor,
+            initialize_only=True,
         )
     except ValueError as e:
         raise HTTPException(422, str(e)) from e

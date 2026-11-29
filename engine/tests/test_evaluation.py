@@ -138,14 +138,15 @@ def test_terminal_result_is_exact_without_search(monkeypatch):
     assert not result["pending"]
 
 
-def test_preview_returns_before_full_engine_work(monkeypatch):
+def test_initialization_returns_no_approximate_percentage(monkeypatch):
     monkeypatch.setattr(
         evaluation,
         "engine_move",
-        lambda _: pytest.fail("preview started expensive search"),
+        lambda _: pytest.fail("initialization started expensive search"),
     )
-    result = evaluation.forecast(deal(1), binding="game:0", preview_first=True)
-    assert result["stage"] == "preliminary" and result["pending"]
+    result = evaluation.forecast(deal(1), binding="game:0", initialize_only=True)
+    assert result["stage"] == "calculating" and result["pending"]
+    assert result["probabilities"] is None
     assert result["engine_completed"] == 0 and result["cursor"]
 
 
@@ -173,3 +174,101 @@ def test_fresh_before_after_forecasts_share_draw_samples(simple_engine):
     fresh = evaluation.forecast(after, binding="game:1", seconds=10)
     assert before["stage"] == fresh["stage"] == "engine"
     assert before["probabilities"] == fresh["probabilities"]
+
+
+def test_live_step_reuses_signed_plan_after_server_cache_loss(
+    simple_engine, monkeypatch
+):
+    from fastapi.testclient import TestClient
+
+    from rummikub import simulation
+    from rummikub.api import app
+    from rummikub.tokens import encode
+
+    state = position(((9, 10, 11, 0), (22, 23, 24)))
+    expected = policy.engine_move(state)[0]
+    before = evaluation.forecast(state, binding="test:0", seconds=10)
+    policy._choose.cache_clear()
+    monkeypatch.setattr(
+        simulation, "engine_move", lambda _: pytest.fail("recorded plan was recomputed")
+    )
+    response = TestClient(app).post(
+        "/games/test/step",
+        json={
+            "revision": 0,
+            "token": encode("test", (state, 0, "ready")),
+            "evaluation_cursor": before["cursor"],
+        },
+    )
+    assert response.status_code == 200
+    after = response.json()
+    assert sorted(map(tuple, after["table"])) == sorted(expected)
+    assert after["decision"]["policy"] == "recorded engine plan"
+    replayed = (
+        TestClient(app)
+        .post(
+            "/games/test/probabilities",
+            json={
+                "revision": 1,
+                "token": after["token"],
+                "cursor": before["cursor"],
+            },
+        )
+        .json()
+    )
+    assert replayed["stage"] == "engine"
+    assert replayed["probabilities"] == before["probabilities"]
+
+
+def test_slow_forecast_can_rebase_across_multiple_expected_turns(simple_engine):
+    state = position(((9, 10, 11, 0), (22, 23, 24, 13), (35, 36, 37)))
+    before = evaluation.forecast(state, binding="test:0", seconds=10)
+    assert before["stage"] == "engine"
+    after = state
+    for revision in range(2):
+        found, move = evaluation.recorded_move(
+            after, binding=f"test:{revision}", cursor=before["cursor"]
+        )
+        assert found
+        after = step(after, move, False)
+    result = evaluation.forecast(
+        after, binding="test:2", cursor=before["cursor"], seconds=0
+    )
+    assert result["stage"] == "engine"
+    assert result["probabilities"] == before["probabilities"]
+    drawn = step(after, None, False)
+    result = evaluation.forecast(
+        drawn, binding="test:3", cursor=result["cursor"], initialize_only=True
+    )
+    assert result["stage"] == "calculating" and result["probabilities"] is None
+
+
+def test_stale_or_tampered_plan_cannot_force_a_move(simple_engine):
+    state = position(((9, 10, 11, 0), (22, 23, 24)))
+    before = evaluation.forecast(state, binding="test:0", seconds=10)
+    drawn = step(state, None, False)
+    assert evaluation.recorded_move(
+        drawn, binding="test:1", cursor=before["cursor"]
+    ) == (False, None)
+    with pytest.raises(ValueError):
+        evaluation.recorded_move(state, binding="other:0", cursor=before["cursor"])
+    with pytest.raises(ValueError):
+        evaluation.recorded_move(
+            state, binding="test:0", cursor=before["cursor"] + "tampered"
+        )
+
+
+def test_expected_pass_with_empty_pile_preserves_forecast():
+    state = State(((0,), (13,)), (), opened=(True, True))
+    before = evaluation.forecast(state, binding="pass:0", seconds=10)
+    assert before["probabilities"] == [0.5, 0.5]
+    found, move = evaluation.recorded_move(
+        state, binding="pass:0", cursor=before["cursor"]
+    )
+    assert found and move is None
+    after = step(state, move, False)
+    result = evaluation.forecast(
+        after, binding="pass:1", cursor=before["cursor"], seconds=0
+    )
+    assert result["stage"] == "engine"
+    assert result["probabilities"] == before["probabilities"]

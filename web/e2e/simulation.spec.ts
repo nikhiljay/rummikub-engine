@@ -20,7 +20,7 @@ test("deal, step, play, pause and mobile layout", async ({ page }, testInfo) => 
     ).toHaveCount(n);
     await expect(
       page.getByLabel("Player 1 simulated win chance", { exact: true }),
-    ).toHaveText(/^\d+% win$/, { timeout: 15000 });
+    ).toHaveAttribute("aria-busy", "true");
     await expect(page.getByText("Playing", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Step", exact: true }).click();
     await expect(page.getByText(/1 turns played/)).toBeVisible();
@@ -346,9 +346,7 @@ test("keyboard playback and history replay preserve recorded turns", async ({ pa
   await expect(page.getByText(/1 turns played/)).toBeVisible();
 });
 
-test("slow estimates survive advancing turns and keep the previous percentage", async ({
-  page,
-}) => {
+test("slow estimates never show a previous position as current", async ({ page }) => {
   const initial = {
     id: "estimates",
     token: "demo",
@@ -398,11 +396,10 @@ test("slow estimates survive advancing turns and keep the previous percentage", 
   await expect(page.getByText(/1 turns played/)).toBeVisible();
   release!();
   const chance = page.getByLabel("Player 1 simulated win chance", { exact: true });
-  await expect(chance).toHaveText("25% win");
-  await expect(chance).toHaveAttribute("title", /showing turn 0/);
+  await expect(chance).not.toHaveText("25% win");
   await page.keyboard.press("ArrowRight");
   await expect(page.getByText(/2 turns played/)).toBeVisible();
-  await expect(chance).toHaveText("25% win");
+  await expect(chance).not.toHaveText("25% win");
   await expect(chance).toHaveText("50% win");
   await expect(chance).toHaveAttribute("aria-busy", "false");
   await expect(chance.getByRole("status")).toHaveCount(0);
@@ -428,7 +425,7 @@ test("dark mode follows system preference and remembers the toggle", async ({
   await page.getByRole("button", { name: "New Game", exact: true }).click();
   await expect(
     page.getByLabel("Player 1 simulated win chance", { exact: true }),
-  ).toHaveText(/^\d+% win$/);
+  ).toHaveAttribute("aria-busy", "true");
   await page.screenshot({ path: testInfo.outputPath("dark.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
@@ -436,7 +433,7 @@ test("dark mode follows system preference and remembers the toggle", async ({
   ).toBe(true);
 });
 
-test("engine estimates resume with a cursor and keep loading until refined", async ({
+test("only engine estimates are displayed and their plan accompanies live steps", async ({
   page,
 }) => {
   const game = {
@@ -455,10 +452,28 @@ test("engine estimates resume with a cursor and keep loading until refined", asy
   await page.route("**/api/games", (route) => route.fulfill({ json: game }));
   let release: (() => void) | undefined;
   let requests = 0;
+  let stepCursor: string | undefined;
+  await page.route("**/api/games/refinement/step", (route) => {
+    stepCursor = route.request().postDataJSON().evaluation_cursor;
+    return route.fulfill({ json: { ...game, revision: 1 } });
+  });
   await page.route("**/api/games/refinement/probabilities", async (route) => {
     const body = route.request().postDataJSON();
     requests++;
-    if (!body.cursor) {
+    if (body.revision === 1) {
+      expect(body.cursor).toBe("finished");
+      await route.fulfill({
+        json: {
+          probabilities: [0.375, 0.625],
+          completed: 8,
+          censored: 0,
+          pending: false,
+          cursor: "next",
+          stage: "engine",
+          label: "Engine-play estimate",
+        },
+      });
+    } else if (!body.cursor) {
       await route.fulfill({
         json: {
           probabilities: [0.25, 0.75],
@@ -493,7 +508,7 @@ test("engine estimates resume with a cursor and keep loading until refined", asy
   await page.goto(process.env.TEST_BASE_URL || "http://localhost:3100");
   await page.getByRole("button", { name: "New Game", exact: true }).click();
   const chance = page.getByLabel("Player 1 simulated win chance", { exact: true });
-  await expect(chance).toHaveText("25% win");
+  await expect(chance).not.toHaveText("25% win");
   await expect(chance).toHaveAttribute("aria-busy", "true");
   await expect(chance).toHaveAttribute("title", /Preliminary/);
   await expect.poll(() => !!release).toBe(true);
@@ -503,4 +518,8 @@ test("engine estimates resume with a cursor and keep loading until refined", asy
   await expect(chance).toHaveAttribute("title", /Engine-play/);
   await page.waitForTimeout(700);
   expect(requests).toBe(2);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText(/1 turns played/)).toBeVisible();
+  await expect(chance).toHaveText("38% win");
+  expect(stepCursor).toBe("finished");
 });
